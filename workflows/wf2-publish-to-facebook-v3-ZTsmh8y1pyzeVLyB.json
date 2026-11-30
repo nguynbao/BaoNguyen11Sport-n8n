@@ -1,0 +1,1254 @@
+{
+  "id": "ZTsmh8y1pyzeVLyB",
+  "name": "WF2 - Publish to Facebook (v3)",
+  "active": true,
+  "nodes": [
+    {
+      "id": "wf2-sticky",
+      "name": "Ghi chú WF2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        -40
+      ],
+      "parameters": {
+        "content": "### WF2 — Đăng ngay khi có bài Approved (Mỗi 15 phút)\n• **KHÓA CHỐNG SPAM:** Luôn `Limit = 1`, chọn bài **điểm `score` cao nhất** (`priority` tăng dần → `score` giảm dần → `approved_at` tăng dần).\n• **CHỐNG ĐĂNG TRÙNG:** Khóa `Posting` → đăng `/photos` hoặc `/feed` → ghi `Posted_NoComment` ngay → Wait 15s → First Comment → `Posted`.",
+        "height": 200,
+        "width": 760,
+        "color": 3
+      }
+    },
+    {
+      "id": "wf2-schedule",
+      "name": "Schedule Every 15m",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        280
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/15 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf2-get-approved",
+      "name": "Get Approved Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "alwaysOutputData": true,
+      "position": [
+        440,
+        280
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "status",
+              "lookupValue": "Approved"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "xbVIZE4tdVo0hP4G",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf2-select-one",
+      "name": "Select Top 1 Valid Article",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        280
+      ],
+      "parameters": {
+        "jsCode": "const now = Date.now();\nconst rows = $input.all()\n  .map(i => i.json)\n  .filter(r => String(r.status || '').trim() === 'Approved' && r.source_url)\n  .filter(r => {\n    if (!r.expires_at) return true;\n    const exp = Date.parse(r.expires_at);\n    return Number.isNaN(exp) || exp > now;\n  });\n\nif (rows.length === 0) {\n  return [{ json: { _empty: true } }];\n}\n\nrows.sort((a, b) => {\n  const pa = Number(a.priority || 3);\n  const pb = Number(b.priority || 3);\n  if (pa !== pb) return pa - pb;\n  const sa = Number(a.score || 0);\n  const sb = Number(b.score || 0);\n  if (sa !== sb) return sb - sa;\n  const aa = Date.parse(a.approved_at || a.created_at || 0) || 0;\n  const ab = Date.parse(b.approved_at || b.created_at || 0) || 0;\n  return aa - ab;\n});\n\n// HARD LIMIT = 1 (Anti-spam lock)\nconst chosen = rows[0];\nreturn [{\n  json: {\n    ...chosen,\n    _empty: false,\n    next_retry_count: Number(chosen.retry_count || 0) + 1,\n  }\n}];"
+      }
+    },
+    {
+      "id": "wf2-if-empty",
+      "name": "Has Article?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        920,
+        280
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-not-empty",
+              "leftValue": "={{ $json._empty }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf2-notify-empty",
+      "name": "Notify Empty Queue (Zalo)",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        1160,
+        460
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('ℹ️ Hết bài đã duyệt (Approved) trong kho Pickleball. Vui lòng vào Google Sheet duyệt thêm bài!').slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "wf2-lock-posting",
+      "name": "Lock Row (Status = Posting)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "onError": "continueErrorOutput",
+      "position": [
+        1160,
+        220
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_url": "={{ $json.source_url }}",
+            "status": "Posting",
+            "retry_count": "={{ $json.next_retry_count }}"
+          },
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "retry_count",
+              "displayName": "retry_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "source_url"
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "xbVIZE4tdVo0hP4G",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf2-if-image",
+      "name": "Has Valid Image?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1400,
+        220
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-img-url",
+              "leftValue": "={{ $('Select Top 1 Valid Article').item.json.image_url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            },
+            {
+              "id": "cond-img-status",
+              "leftValue": "={{ $('Select Top 1 Valid Article').item.json.image_status }}",
+              "rightValue": "^(Own|Press_OK)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf2-download-img",
+      "name": "Download Image Binary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "position": [
+        1660,
+        120
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Select Top 1 Valid Article').item.json.image_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (compatible; 11SportPickleballBot/1.0)"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "wf2-upload-photo",
+      "name": "Publish Photo (/photos)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        1920,
+        80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v22.0/{{ $env.FB_PAGE_ID }}/photos",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApi",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "source",
+              "inputDataFieldName": "data"
+            },
+            {
+              "parameterType": "formData",
+              "name": "message",
+              "value": "={{ $('Select Top 1 Valid Article').item.json.ai_caption }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "7DcP52IrPZOBH2PQ",
+          "name": "Facebook Graph account"
+        }
+      }
+    },
+    {
+      "id": "wf2-if-fallback",
+      "name": "Image Failed: Fallback Text?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1920,
+        260
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-cat",
+              "leftValue": "={{ $('Select Top 1 Valid Article').item.json.category }}",
+              "rightValue": "Review vợt",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf2-publish-feed",
+      "name": "Publish Text Only (/feed)",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "onError": "continueErrorOutput",
+      "position": [
+        2160,
+        280
+      ],
+      "parameters": {
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v22.0",
+        "node": "={{ $env.FB_PAGE_ID }}",
+        "edge": "feed",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "message",
+                "value": "={{ $('Select Top 1 Valid Article').item.json.ai_caption }}"
+              }
+            ]
+          }
+        }
+      },
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "7DcP52IrPZOBH2PQ",
+          "name": "Facebook Graph account"
+        }
+      }
+    },
+    {
+      "id": "wf2-extract-postid",
+      "name": "Extract fb_post_id",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        180
+      ],
+      "parameters": {
+        "jsCode": "const resp = $input.first().json || {};\nconst article = $('Select Top 1 Valid Article').first().json || {};\n// /photos returns both id (photo_id) and post_id; /feed returns id\nconst fb_post_id = resp.post_id || resp.id || '';\nif (!fb_post_id) {\n  throw new Error('Facebook API did not return post_id or id: ' + JSON.stringify(resp));\n}\nreturn [{\n  json: {\n    source_url: article.source_url,\n    first_comment: String(article.first_comment || '').trim(),\n    fb_post_id,\n    posted_at: new Date().toISOString(),\n  }\n}];"
+      }
+    },
+    {
+      "id": "wf2-save-nocomment",
+      "name": "Save Posted_NoComment Immediately",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "onError": "continueErrorOutput",
+      "position": [
+        2660,
+        180
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_url": "={{ $json.source_url }}",
+            "fb_post_id": "={{ $json.fb_post_id }}",
+            "posted_at": "={{ $json.posted_at }}",
+            "status": "Posted_NoComment"
+          },
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fb_post_id",
+              "displayName": "fb_post_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "posted_at",
+              "displayName": "posted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "source_url"
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "xbVIZE4tdVo0hP4G",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf2-urgent-sheet-err",
+      "name": "Urgent Zalo: Post Published But Sheet Failed",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        2920,
+        380
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('🚨 KHẨN: Bài ĐÃ đăng lên Facebook (fb_post_id: ' + $('Extract fb_post_id').item.json.fb_post_id + ') nhưng ghi Google Sheet lỗi! Hãy cập nhật tay ngay để tránh đăng trùng.').slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "wf2-wait-15s",
+      "name": "Wait 15s for FB Indexing",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2920,
+        140
+      ],
+      "parameters": {
+        "amount": 15,
+        "unit": "seconds"
+      },
+      "webhookId": "fe093395-f9ac-499f-9577-63aa1181ece7"
+    },
+    {
+      "id": "wf2-if-comment",
+      "name": "Has First Comment?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3140,
+        140
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-comment",
+              "leftValue": "={{ $('Extract fb_post_id').item.json.first_comment }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf2-post-comment",
+      "name": "Post First Comment",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "onError": "continueErrorOutput",
+      "position": [
+        3380,
+        60
+      ],
+      "parameters": {
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v22.0",
+        "node": "={{ $('Extract fb_post_id').item.json.fb_post_id }}",
+        "edge": "comments",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "message",
+                "value": "={{ $('Extract fb_post_id').item.json.first_comment }}"
+              }
+            ]
+          }
+        }
+      },
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "7DcP52IrPZOBH2PQ",
+          "name": "Facebook Graph account"
+        }
+      }
+    },
+    {
+      "id": "wf2-mark-posted-ok",
+      "name": "Mark Posted (Comment OK)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3640,
+        20
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_url": "={{ $('Extract fb_post_id').item.json.source_url }}",
+            "status": "Posted",
+            "comment_status": "OK"
+          },
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "comment_status",
+              "displayName": "comment_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "source_url"
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "xbVIZE4tdVo0hP4G",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf2-mark-comment-failed",
+      "name": "Keep Posted_NoComment (Comment Failed)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3640,
+        180
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_url": "={{ $('Extract fb_post_id').item.json.source_url }}",
+            "status": "Posted_NoComment",
+            "comment_status": "Failed",
+            "error_message": "={{ $json.error?.message || 'Comment API failed' }}"
+          },
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "comment_status",
+              "displayName": "comment_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "source_url"
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "xbVIZE4tdVo0hP4G",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf2-mark-skipped",
+      "name": "Mark Posted (Comment Skipped)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3380,
+        280
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_url": "={{ $('Extract fb_post_id').item.json.source_url }}",
+            "status": "Posted",
+            "comment_status": "Skipped"
+          },
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "comment_status",
+              "displayName": "comment_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "source_url"
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "xbVIZE4tdVo0hP4G",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf2-notify-published",
+      "name": "Notify Zalo Published Link",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        3900,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('🎉 ĐÃ ĐĂNG BÀI LÊN FACEBOOK!\\n📰 ' + $('Select Top 1 Valid Article').item.json.raw_title + '\\n💬 Comment: ' + ($json.comment_status || 'OK') + '\\n🔗 Link bài viết: https://www.facebook.com/' + $('Extract fb_post_id').item.json.fb_post_id).slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "wf2-mark-error",
+      "name": "Mark Row Error (Pre-Publish)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2420,
+        480
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_url": "={{ $('Select Top 1 Valid Article').item.json.source_url }}",
+            "status": "Error",
+            "error_message": "={{ ($json.error && $json.error.description) ? $json.error.description : ($json.error && $json.error.message ? $json.error.message : (typeof $json.error === 'string' ? $json.error : 'Pre-publish error')) }}"
+          },
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "source_url"
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "xbVIZE4tdVo0hP4G",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf2-notify-error",
+      "name": "Notify Zalo Pre-Publish Error",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        2680,
+        480
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('🚨 ĐĂNG BÀI THẤT BẠI (WF2)!\\n📰 ' + $('Select Top 1 Valid Article').item.json.raw_title + '\\n❌ Lỗi: ' + ($json.error_message || 'Kiểm tra Facebook Token / ảnh')).slice(0, 1950) }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Every 15m": {
+      "main": [
+        [
+          {
+            "node": "Get Approved Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Approved Rows": {
+      "main": [
+        [
+          {
+            "node": "Select Top 1 Valid Article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Top 1 Valid Article": {
+      "main": [
+        [
+          {
+            "node": "Has Article?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Article?": {
+      "main": [
+        [
+          {
+            "node": "Lock Row (Status = Posting)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Lock Row (Status = Posting)": {
+      "main": [
+        [
+          {
+            "node": "Has Valid Image?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Row Error (Pre-Publish)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Valid Image?": {
+      "main": [
+        [
+          {
+            "node": "Download Image Binary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Publish Text Only (/feed)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Image Binary": {
+      "main": [
+        [
+          {
+            "node": "Publish Photo (/photos)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Image Failed: Fallback Text?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image Failed: Fallback Text?": {
+      "main": [
+        [
+          {
+            "node": "Publish Text Only (/feed)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Row Error (Pre-Publish)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish Photo (/photos)": {
+      "main": [
+        [
+          {
+            "node": "Extract fb_post_id",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Row Error (Pre-Publish)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish Text Only (/feed)": {
+      "main": [
+        [
+          {
+            "node": "Extract fb_post_id",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Row Error (Pre-Publish)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract fb_post_id": {
+      "main": [
+        [
+          {
+            "node": "Save Posted_NoComment Immediately",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Posted_NoComment Immediately": {
+      "main": [
+        [
+          {
+            "node": "Wait 15s for FB Indexing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Urgent Zalo: Post Published But Sheet Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 15s for FB Indexing": {
+      "main": [
+        [
+          {
+            "node": "Has First Comment?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has First Comment?": {
+      "main": [
+        [
+          {
+            "node": "Post First Comment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Posted (Comment Skipped)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post First Comment": {
+      "main": [
+        [
+          {
+            "node": "Mark Posted (Comment OK)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Keep Posted_NoComment (Comment Failed)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Posted (Comment OK)": {
+      "main": [
+        [
+          {
+            "node": "Notify Zalo Published Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Posted (Comment Skipped)": {
+      "main": [
+        [
+          {
+            "node": "Notify Zalo Published Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Posted_NoComment (Comment Failed)": {
+      "main": [
+        [
+          {
+            "node": "Notify Zalo Published Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Row Error (Pre-Publish)": {
+      "main": [
+        [
+          {
+            "node": "Notify Zalo Pre-Publish Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Ho_Chi_Minh",
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Tz4Jrns6v4od9zaF"
+  },
+  "staticData": {
+    "node:Schedule 11:30 & 19:30 VN": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Schedule Every 15m": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "tags": []
+}

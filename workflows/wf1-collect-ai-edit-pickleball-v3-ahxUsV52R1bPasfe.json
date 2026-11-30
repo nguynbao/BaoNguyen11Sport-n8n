@@ -1,0 +1,1009 @@
+{
+  "id": "ahxUsV52R1bPasfe",
+  "name": "WF1 - Collect & AI Edit Pickleball (v3)",
+  "active": true,
+  "nodes": [
+    {
+      "id": "wf1-sticky",
+      "name": "Ghi chú WF1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        -40
+      ],
+      "parameters": {
+        "content": "### WF1 — Thu thập đa nguồn & AI Biên tập (Ollama `qwen2.5:7b`)\n• Chạy **4 lần/ngày** (`07:00, 11:00, 15:00, 19:00` VN) — đa dạng nhiều nguồn RSS.\n• Lọc trùng 2 lớp (URL + Jaccard ≥ 0.6) → trộn đều đa nguồn → **Limit 1 bài/lượt**.\n• Chấm điểm 1–10 + `key_facts` + bài song ngữ (`English below:`) → gửi thẻ duyệt về Zalo.",
+        "height": 200,
+        "width": 720,
+        "color": 5
+      }
+    },
+    {
+      "id": "wf1-schedule",
+      "name": "Schedule 07,11,15,19h VN",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        260
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7,11,15,19 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf1-read-sources",
+      "name": "Read Sources_Config",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        180
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sources_Config",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "xbVIZE4tdVo0hP4G",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf1-filter-sources",
+      "name": "Filter Active RSS Sources",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        180
+      ],
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst active = items\n  .map(i => i.json)\n  .filter(r => String(r.active || '').trim().toUpperCase() === 'Y' && String(r.type || '').trim().toUpperCase() === 'RSS' && r.url);\n\nif (active.length === 0) {\n  return [];\n}\n\nreturn active.map(r => ({\n  json: {\n    source_name: String(r.source_name || '').trim(),\n    url: String(r.url || '').trim(),\n    weight: Number(r.weight || 2),\n    allow_image: String(r.allow_image || 'N').trim().toUpperCase(),\n  }\n}));"
+      }
+    },
+    {
+      "id": "wf1-rss",
+      "name": "Fetch RSS Feed",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "position": [
+        920,
+        180
+      ],
+      "parameters": {
+        "url": "={{ $json.url }}"
+      }
+    },
+    {
+      "id": "wf1-rss-err",
+      "name": "Log Source Fetch Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        320
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().map(item => ({\n  json: {\n    _record_type: 'source_error',\n    source_name: item.json.source_name || 'Unknown',\n    url: item.json.url || '',\n    error: item.json.error?.message || 'RSS fetch failed',\n  }\n}));"
+      }
+    },
+    {
+      "id": "wf1-normalize",
+      "name": "Normalize & Clean URL (A1)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        140
+      ],
+      "parameters": {
+        "jsCode": "const DROP = /^(utm_|fbclid|gclid|mc_|ref$)/i;\nconst SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;\nconst now = Date.now();\n\nfunction normalizeUrl(raw) {\n  const s = String(raw || '').trim();\n  const m = s.match(/^(https?:\\/\\/)([^\\/?#]+)([^?#]*)(\\?[^#]*)?/i);\n  if (!m) return null;\n  const proto = m[1].toLowerCase();\n  const host = m[2].toLowerCase().replace(/^www\\./, '');\n  const pathname = m[3] || '';\n  const query = m[4] ? m[4].slice(1) : '';\n  const kept = query\n    ? query.split('&').filter(p => {\n        if (!p) return false;\n        const key = decodeURIComponent(p.split('=')[0] || '');\n        return !DROP.test(key);\n      })\n    : [];\n  const qs = kept.length ? '?' + kept.join('&') : '';\n  const cleanUrl = (proto + host + pathname + qs).replace(/\\/$/, '');\n  return { cleanUrl, host };\n}\n\n// Map source metadata by feed host/name from Filter Active RSS Sources\nconst sources = $('Filter Active RSS Sources').all().map(i => i.json);\n\nconst results = [];\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  const rawUrl = j.link || j.guid || '';\n  const parsed = normalizeUrl(rawUrl);\n  if (!parsed) continue;\n  const { cleanUrl, host } = parsed;\n\n  // Filter out articles older than 7 days\n  const pubRaw = j.isoDate || j.pubDate || '';\n  const pubMs = pubRaw ? Date.parse(pubRaw) : now;\n  if (!Number.isNaN(pubMs) && (now - pubMs) > SEVEN_DAYS_MS) {\n    continue;\n  }\n\n  // Match back to Sources_Config metadata\n  const matchedSource = sources.find(s => String(s.url || '').toLowerCase().includes(host)) || {\n    source_name: host || 'Unknown',\n    weight: 2,\n    allow_image: 'N',\n  };\n\n  const rawText = String(j.contentSnippet || j.content || j.summary || '')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n\n  const htmlBody = String(j['content:encoded'] || j.content || j.summary || '');\n  const imgMatch = htmlBody.match(/<img[^>]+src=[\"']([^\"']+)[\"']/i);\n  const rawImage = j.enclosure?.url || j['media:content']?.$?.url || (imgMatch ? imgMatch[1] : '');\n  const safeImage = matchedSource.allow_image === 'Y' ? rawImage : '';\n\n  results.push({\n    json: {\n      _record_type: 'new_article',\n      source_url: cleanUrl,\n      source_name: matchedSource.source_name,\n      weight: Number(matchedSource.weight || 2),\n      allow_image: matchedSource.allow_image,\n      raw_title: String(j.title || '').trim(),\n      raw_content: rawText.slice(0, 1500),\n      raw_excerpt: rawText.slice(0, 800),\n      image_url: safeImage,\n      published_at: Number.isNaN(pubMs) ? new Date().toISOString() : new Date(pubMs).toISOString(),\n    }\n  });\n}\nreturn results;"
+      }
+    },
+    {
+      "id": "wf1-read-queue",
+      "name": "Read Content_Queue (All Status)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "alwaysOutputData": true,
+      "position": [
+        680,
+        440
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "xbVIZE4tdVo0hP4G",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf1-tag-existing",
+      "name": "Tag Existing Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        440
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().map(item => ({\n  json: {\n    _record_type: 'existing_row',\n    source_url: String(item.json.source_url || '').trim(),\n    raw_title: String(item.json.raw_title || '').trim(),\n    created_at: String(item.json.created_at || '').trim(),\n    status: String(item.json.status || '').trim(),\n  }\n}));"
+      }
+    },
+    {
+      "id": "wf1-merge",
+      "name": "Merge New & Existing",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1400,
+        260
+      ],
+      "parameters": {
+        "mode": "append"
+      }
+    },
+    {
+      "id": "wf1-dedup",
+      "name": "Dedup URL + Title Jaccard (A2) & Limit 1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1640,
+        260
+      ],
+      "parameters": {
+        "jsCode": "const LIMIT = 1;\nconst JACCARD_THRESHOLD = 0.6;\nconst SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;\nconst now = Date.now();\n\nconst tokens = t => new Set(\n  String(t || '')\n    .toLowerCase()\n    .replace(/[^\\p{L}\\p{N}\\s]/gu, ' ')\n    .split(/\\s+/)\n    .filter(w => w.length > 2)\n);\n\nconst jaccard = (a, b) => {\n  if (a.size === 0 || b.size === 0) return 0;\n  const inter = [...a].filter(x => b.has(x)).length;\n  return inter / ((a.size + b.size - inter) || 1);\n};\n\nconst all = $input.all().map(i => i.json);\nconst existing = all.filter(r => r._record_type === 'existing_row');\nconst incoming = all.filter(r => r._record_type === 'new_article');\n\n// Layer 1: Exact normalized URL set across ALL statuses (including Rejected & Expired)\nconst seenUrls = new Set(existing.map(r => r.source_url).filter(Boolean));\n\n// Layer 2: Recent titles (last 7 days) for Jaccard topic dedup\nconst recentTitleSets = existing\n  .filter(r => {\n    if (!r.raw_title) return false;\n    if (!r.created_at) return true;\n    const ms = Date.parse(r.created_at);\n    return Number.isNaN(ms) || (now - ms) <= SEVEN_DAYS_MS;\n  })\n  .map(r => tokens(r.raw_title));\n\n// Sort incoming by source weight ASC (1 = highest priority), then newest published_at DESC\nincoming.sort((a, b) => {\n  if (a.weight !== b.weight) return a.weight - b.weight;\n  return Date.parse(b.published_at || 0) - Date.parse(a.published_at || 0);\n});\n\n// Round-robin across sources so multiple sources get fair representation\nconst bySource = new Map();\nfor (const art of incoming) {\n  if (!art.source_url || seenUrls.has(art.source_url)) continue;\n  const key = art.source_name || 'Unknown';\n  if (!bySource.has(key)) bySource.set(key, []);\n  bySource.get(key).push(art);\n}\nconst balanced = [];\nlet added = true;\nwhile (added) {\n  added = false;\n  for (const list of bySource.values()) {\n    if (list.length > 0) {\n      balanced.push(list.shift());\n      added = true;\n    }\n  }\n}\n\nconst outDuplicates = [];\nconst outToAi = [];\n\nfor (const art of balanced) {\n  if (!art.source_url || seenUrls.has(art.source_url)) {\n    continue;\n  }\n  seenUrls.add(art.source_url);\n\n  const artTokens = tokens(art.raw_title);\n  const isDupTopic = recentTitleSets.some(tSet => jaccard(artTokens, tSet) >= JACCARD_THRESHOLD);\n\n  if (isDupTopic) {\n    outDuplicates.push({\n      json: {\n        ...art,\n        _action: 'reject_duplicate',\n        score: 0,\n        score_reason: 'duplicate_topic',\n        status: 'Rejected',\n        created_at: new Date().toISOString(),\n      }\n    });\n    continue;\n  }\n\n  if (outToAi.length < LIMIT) {\n    recentTitleSets.push(artTokens);\n    outToAi.push({\n      json: {\n        ...art,\n        _action: 'evaluate_ai',\n      }\n    });\n  }\n}\n\nreturn [...outDuplicates, ...outToAi];"
+      }
+    },
+    {
+      "id": "wf1-if-dup",
+      "name": "Is Duplicate Topic?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1880,
+        260
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-dup",
+              "leftValue": "={{ $json._action }}",
+              "rightValue": "reject_duplicate",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf1-append-dup",
+      "name": "Append Rejected (Duplicate)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2140,
+        120
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_url": "={{ $json.source_url }}",
+            "source_name": "={{ $json.source_name }}",
+            "raw_title": "={{ $json.raw_title }}",
+            "created_at": "={{ $json.created_at }}",
+            "score": "={{ $json.score }}",
+            "score_reason": "={{ $json.score_reason }}",
+            "status": "Rejected"
+          },
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_name",
+              "displayName": "source_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "raw_title",
+              "displayName": "raw_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score_reason",
+              "displayName": "score_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "xbVIZE4tdVo0hP4G",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf1-ollama-http",
+      "name": "Ollama AI Score & Edit (JSON)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        2160,
+        380
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.OLLAMA_BASE_URL || 'http://ollama:11434').replace(/\\/$/, '') + '/api/chat' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $env.OLLAMA_MODEL || 'qwen2.5:7b', stream: false, format: 'json', options: { temperature: 0.4, num_ctx: 3072, num_predict: 650 }, messages: [ { role: 'system', content: \"Vai tr\\u00f2: B\\u1ea1n l\\u00e0 bi\\u00ean t\\u1eadp vi\\u00ean chuy\\u00ean s\\u00e2u v\\u1ec1 Pickleball t\\u1ea1i Vi\\u1ec7t Nam (vi\\u1ebft song ng\\u1eef Vi\\u1ec7t - Anh).\\nNhi\\u1ec7m v\\u1ee5: \\u0110\\u1ecdc b\\u00e0i ngu\\u1ed3n (ti\\u1ebfng Anh/Vi\\u1ec7t), ch\\u1ea5m \\u0111i\\u1ec3m gi\\u00e1 tr\\u1ecb v\\u1edbi c\\u1ed9ng \\u0111\\u1ed3ng ng\\u01b0\\u1eddi ch\\u01a1i v\\u00e0 vi\\u1ebft th\\u00e0nh b\\u00e0i \\u0111\\u0103ng Facebook song ng\\u1eef t\\u1ef1 nhi\\u00ean, cu\\u1ed1n h\\u00fat.\\n\\nQuy t\\u1eafc:\\n1. STRICT GROUNDING: ch\\u1ec9 d\\u00f9ng th\\u00f4ng tin c\\u00f3 trong b\\u00e0i ngu\\u1ed3n. Kh\\u00f4ng suy \\u0111o\\u00e1n t\\u00ean, t\\u1ef7 s\\u1ed1, ng\\u00e0y, th\\u00f4ng s\\u1ed1. Thi\\u1ebfu th\\u00f4ng tin th\\u00ec b\\u1ecf qua, tuy\\u1ec7t \\u0111\\u1ed1i kh\\u00f4ng b\\u1ecba.\\n2. Li\\u1ec7t k\\u00ea trong key_facts m\\u1ecdi t\\u00ean, con s\\u1ed1, ng\\u00e0y, th\\u00f4ng s\\u1ed1 b\\u1ea1n \\u0111\\u00e3 d\\u00f9ng, \\u0111\\u00fang nh\\u01b0 ngu\\u1ed3n.\\n3. Kh\\u00f4ng d\\u1ecbch t\\u1eebng ch\\u1eef v\\u00e0 kh\\u00f4ng b\\u00e1m s\\u00e1t c\\u1ea5u tr\\u00fac c\\u00e2u c\\u1ee7a ngu\\u1ed3n. T\\u00f3m t\\u1eaft \\u00fd ch\\u00ednh, th\\u00eam 1 c\\u00e2u g\\u00f3c nh\\u00ecn ho\\u1eb7c c\\u00e2u h\\u1ecfi m\\u1edf d\\u00e0nh cho c\\u1ed9ng \\u0111\\u1ed3ng ng\\u01b0\\u1eddi ch\\u01a1i.\\n4. C\\u1ea4U TR\\u00daC B\\u00c0I \\u0110\\u0102NG SONG NG\\u1eee (trong tr\\u01b0\\u1eddng caption):\\n   - Ph\\u1ea7n 1 (Ti\\u1ebfng Vi\\u1ec7t): M\\u1edf \\u0111\\u1ea7u b\\u1eb1ng 1 c\\u00e2u Hook cu\\u1ed1n h\\u00fat, chia \\u0111o\\u1ea1n ng\\u1eafn (2-3 d\\u00f2ng), 3-5 emoji, gi\\u1eef nguy\\u00ean thu\\u1eadt ng\\u1eef quen thu\\u1ed9c (Dink, Kitchen, Drive, Erne, PPA, DUPR...), k\\u1ebft b\\u1eb1ng 1 c\\u00e2u h\\u1ecfi t\\u01b0\\u01a1ng t\\u00e1c.\\n   - D\\u00f2ng ng\\u0103n c\\u00e1ch: xu\\u1ed1ng d\\u00f2ng, ghi r\\u00f5 `---` r\\u1ed3i `English below:`\\n   - Ph\\u1ea7n 2 (Ti\\u1ebfng Anh): T\\u00f3m t\\u1eaft t\\u1ef1 nhi\\u00ean, s\\u00fac t\\u00edch b\\u1eb1ng ti\\u1ebfng Anh (\\u0111\\u00fang d\\u1eef ki\\u1ec7n t\\u1eeb ngu\\u1ed3n) + 1 c\\u00e2u h\\u1ecfi m\\u1edf cho c\\u1ed9ng \\u0111\\u1ed3ng qu\\u1ed1c t\\u1ebf.\\n   - Cu\\u1ed1i b\\u00e0i: ghi `Ngu\\u1ed3n / Source: {source_name}` v\\u00e0 3-5 hashtag (v\\u00ed d\\u1ee5: #Pickleball #PickleballVietnam ...).\\n5. KH\\u00d4NG ch\\u00e8n \\u0111\\u01b0\\u1eddng link v\\u00e0o caption. Link g\\u1ed1c \\u0111\\u1eb7t trong first_comment.\\n6. Ch\\u1ea5m score 1-10: 9-10 tin l\\u1edbn, m\\u1edbi, h\\u1eefu \\u00edch; 5-6 b\\u00ecnh th\\u01b0\\u1eddng; 1-4 qu\\u1ea3ng c\\u00e1o, l\\u1eb7p \\u00fd, \\u00edt gi\\u00e1 tr\\u1ecb ho\\u1eb7c tin c\\u0169 h\\u01a1n 7 ng\\u00e0y. Gi\\u1ea3i th\\u00edch ng\\u1eafn trong score_reason.\\n7. Tr\\u1ea3 v\\u1ec1 \\u0110\\u00daNG \\u0111\\u1ecbnh d\\u1ea1ng JSON theo schema \\u0111\\u00e3 cung c\\u1ea5p, kh\\u00f4ng th\\u00eam gi\\u1ea3i th\\u00edch b\\u00ean ngo\\u00e0i.\\n\\nTr\\u1ea3 v\\u1ec1 JSON object c\\u00f3 \\u0111\\u00fang c\\u00e1c key: score (int 1-10), score_reason (string), category (\\\"Tin n\\u00f3ng\\\"|\\\"Gi\\u1ea3i \\u0111\\u1ea5u\\\"|\\\"Review v\\u1ee3t\\\"|\\\"K\\u1ef9 thu\\u1eadt\\\"|\\\"Ki\\u1ebfn th\\u1ee9c\\\"), key_facts (array of strings), caption (string song ng\\u1eef Vi\\u1ec7t - Anh c\\u00f3 d\\u00f2ng --- v\\u00e0 English below:), first_comment (string ch\\u1ee9a link g\\u1ed1c).\" }, { role: 'user', content: `Nguồn: ${$json.source_name}\\nLink gốc: ${$json.source_url}\\nNgày đăng: ${$json.published_at}\\nTiêu đề: ${$json.raw_title}\\n\\nNội dung bài nguồn:\\n${$json.raw_content}` } ] }) }}",
+        "options": {
+          "timeout": 300000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "wf1-prep-row",
+      "name": "Prepare Content_Queue Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        380
+      ],
+      "parameters": {
+        "jsCode": "const aiItems = $input.all();\nconst srcItems = $('Is Duplicate Topic?').all(1);\nconst out = [];\n\nfor (let i = 0; i < aiItems.length; i++) {\n  const raw = aiItems[i].json || {};\n  let ai = raw.output || raw;\n  const contentStr = raw.message?.content || raw.response || '';\n  if (contentStr) {\n    try {\n      const cleaned = String(contentStr).replace(/^```json\\s*/i, '').replace(/```$/,'').trim();\n      ai = JSON.parse(cleaned);\n    } catch (e) {\n      ai = {};\n    }\n  }\n  const src = (srcItems[i] && srcItems[i].json) ? srcItems[i].json : {};\n  const score = Number(ai.score || 0);\n  const keyFacts = Array.isArray(ai.key_facts) ? ai.key_facts.map(f => '- ' + f).join('\\n') : String(ai.key_facts || '');\n  const allowImg = String(src.allow_image || 'N').toUpperCase() === 'Y';\n  const imgUrl = allowImg ? String(src.image_url || '') : '';\n  const imgStatus = (allowImg && imgUrl) ? 'Press_OK' : 'Unchecked';\n  const priority = score >= 9 ? 1 : (score >= 7 ? 2 : 3);\n  let firstComment = String(ai.first_comment || '').trim();\n  if (src.source_url && !firstComment.includes(src.source_url)) {\n    firstComment = `Xem bài viết gốc tại / Read full article: ${src.source_url}`;\n  }\n\n  out.push({\n    json: {\n      source_url: src.source_url || '',\n      source_name: src.source_name || '',\n      category: ai.category || 'Kiến thức',\n      raw_title: src.raw_title || '',\n      raw_excerpt: src.raw_excerpt || '',\n      created_at: new Date().toISOString(),\n      score,\n      score_reason: ai.score_reason || '',\n      key_facts: keyFacts,\n      ai_caption: ai.caption || '',\n      first_comment: firstComment,\n      image_url: imgUrl,\n      image_status: imgStatus,\n      image_credit: '',\n      is_affiliate: 'No',\n      status: score >= 6 ? 'Pending' : 'Rejected',\n      priority,\n      approved_at: '',\n      expires_at: '',\n      retry_count: 0,\n      error_message: '',\n    }\n  });\n}\nout.sort((a, b) => Number(b.json.score || 0) - Number(a.json.score || 0));\nreturn out;"
+      }
+    },
+    {
+      "id": "wf1-if-score",
+      "name": "Score >= 6?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2680,
+        380
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-score",
+              "leftValue": "={{ $json.score }}",
+              "rightValue": 6,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf1-append-pending",
+      "name": "Append Pending Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2940,
+        280
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_url": "={{ $json.source_url }}",
+            "source_name": "={{ $json.source_name }}",
+            "category": "={{ $json.category }}",
+            "raw_title": "={{ $json.raw_title }}",
+            "raw_excerpt": "={{ $json.raw_excerpt }}",
+            "created_at": "={{ $json.created_at }}",
+            "score": "={{ $json.score }}",
+            "score_reason": "={{ $json.score_reason }}",
+            "key_facts": "={{ $json.key_facts }}",
+            "ai_caption": "={{ $json.ai_caption }}",
+            "first_comment": "={{ $json.first_comment }}",
+            "image_url": "={{ $json.image_url }}",
+            "image_status": "={{ $json.image_status }}",
+            "image_credit": "={{ $json.image_credit }}",
+            "is_affiliate": "={{ $json.is_affiliate }}",
+            "status": "Pending",
+            "priority": "={{ $json.priority }}",
+            "retry_count": 0
+          },
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_name",
+              "displayName": "source_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "raw_title",
+              "displayName": "raw_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "raw_excerpt",
+              "displayName": "raw_excerpt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score_reason",
+              "displayName": "score_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "key_facts",
+              "displayName": "key_facts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ai_caption",
+              "displayName": "ai_caption",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "first_comment",
+              "displayName": "first_comment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "image_url",
+              "displayName": "image_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "image_status",
+              "displayName": "image_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "image_credit",
+              "displayName": "image_credit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "is_affiliate",
+              "displayName": "is_affiliate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "retry_count",
+              "displayName": "retry_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "xbVIZE4tdVo0hP4G",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf1-append-rejected",
+      "name": "Append Rejected (Low Score)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2940,
+        500
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_url": "={{ $json.source_url }}",
+            "source_name": "={{ $json.source_name }}",
+            "raw_title": "={{ $json.raw_title }}",
+            "created_at": "={{ $json.created_at }}",
+            "score": "={{ $json.score }}",
+            "score_reason": "={{ $json.score_reason }}",
+            "status": "Rejected"
+          },
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_name",
+              "displayName": "source_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "raw_title",
+              "displayName": "raw_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score_reason",
+              "displayName": "score_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "xbVIZE4tdVo0hP4G",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf1-format-zalo",
+      "name": "Format Pending Zalo Cards",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3200,
+        280
+      ],
+      "parameters": {
+        "jsCode": "const items = $input.all().map(i => i.json).filter(r => r && r.source_url);\nif (items.length === 0) return [];\n\nreturn items.map((r, idx) => {\n  const facts = String(r.key_facts || '').slice(0, 280);\n  const imgLine = r.image_url ? `🖼 Ảnh: ${r.image_url}` : '🖼 Ảnh: (Chưa có — nhớ thêm nếu cần)';\n  const header = [\n    `📝 BÀI MỚI CHỜ DUYỆT (#${idx + 1}) | Điểm: ${r.score}/10`,\n    `📂 ${r.category} | Nguồn: ${r.source_name}`,\n    `📰 ${r.raw_title}`,\n    facts ? `📌 Dữ kiện:\\n${facts}` : '',\n    imgLine,\n    `🔗 Gốc: ${r.source_url}`,\n    '---',\n  ].filter(Boolean).join('\\n');\n\n  const maxCapLen = Math.max(200, 1920 - header.length - 10);\n  const cap = String(r.ai_caption || '').slice(0, maxCapLen);\n  return {\n    json: {\n      text: `${header}\\n${cap}`.slice(0, 1950),\n    }\n  };\n});"
+      }
+    },
+    {
+      "id": "wf1-zalo",
+      "name": "Send Zalo Pending Card",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        3440,
+        280
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: $json.text }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 600
+            }
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule 07,11,15,19h VN": {
+      "main": [
+        [
+          {
+            "node": "Read Sources_Config",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Content_Queue (All Status)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Sources_Config": {
+      "main": [
+        [
+          {
+            "node": "Filter Active RSS Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Active RSS Sources": {
+      "main": [
+        [
+          {
+            "node": "Fetch RSS Feed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch RSS Feed": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Clean URL (A1)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Source Fetch Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Clean URL (A1)": {
+      "main": [
+        [
+          {
+            "node": "Merge New & Existing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Content_Queue (All Status)": {
+      "main": [
+        [
+          {
+            "node": "Tag Existing Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag Existing Rows": {
+      "main": [
+        [
+          {
+            "node": "Merge New & Existing",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge New & Existing": {
+      "main": [
+        [
+          {
+            "node": "Dedup URL + Title Jaccard (A2) & Limit 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dedup URL + Title Jaccard (A2) & Limit 1": {
+      "main": [
+        [
+          {
+            "node": "Is Duplicate Topic?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Duplicate Topic?": {
+      "main": [
+        [
+          {
+            "node": "Append Rejected (Duplicate)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ollama AI Score & Edit (JSON)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama AI Score & Edit (JSON)": {
+      "main": [
+        [
+          {
+            "node": "Prepare Content_Queue Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Content_Queue Row": {
+      "main": [
+        [
+          {
+            "node": "Score >= 6?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score >= 6?": {
+      "main": [
+        [
+          {
+            "node": "Append Pending Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append Rejected (Low Score)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Pending Row": {
+      "main": [
+        [
+          {
+            "node": "Format Pending Zalo Cards",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Pending Zalo Cards": {
+      "main": [
+        [
+          {
+            "node": "Send Zalo Pending Card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Ho_Chi_Minh",
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "binaryMode": "separate",
+    "errorWorkflow": "Tz4Jrns6v4od9zaF"
+  },
+  "staticData": {
+    "node:Schedule 07:00 VN": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Schedule 07,11,15,19h VN": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "tags": []
+}

@@ -1,0 +1,3 @@
+source_name,url,type,active,weight,allow_image,license_note,last_ok_at,fail_count
+The Dink,https://www.thedinkpickleball.com/rss/,RSS,N,1,N,Cần kiểm tra ToS/robots.txt trước khi bật active=Y,,0
+PPA Tour,https://www.ppatour.com/feed/,RSS,N,1,N,Cần kiểm tra ToS/robots.txt trước khi bật active=Y,,0

@@ -1,0 +1,100 @@
+{
+  "id": "Tz4Jrns6v4od9zaF",
+  "name": "WF0 - Global Error Handler",
+  "active": true,
+  "nodes": [
+    {
+      "id": "wf0-sticky",
+      "name": "Hướng dẫn kích hoạt",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        220,
+        40
+      ],
+      "parameters": {
+        "content": "### WF0 — Cảnh báo lỗi tập trung (Zalo Bot)\n1. Điền `ZALO_BOT_TOKEN` và `ZALO_CHAT_ID` vào file `.env` rồi chạy `docker compose up -d`.\n2. Bật lại node `Send Zalo Error Alert` (Enable) và **Publish** workflow này.\n3. Gắn WF0 làm **Error Workflow** trong Settings của WF1, WF2, WF3.",
+        "height": 180,
+        "width": 540,
+        "color": 4
+      }
+    },
+    {
+      "id": "wf0-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        260,
+        280
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "wf0-format",
+      "name": "Format Error Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        280
+      ],
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst wfName = data.workflow?.name || 'Unknown Workflow';\nconst execId = data.execution?.id || 'N/A';\nconst execUrl = data.execution?.url || '';\nconst lastNode = data.execution?.lastNodeExecuted || 'Unknown Node';\nconst errMsg = data.execution?.error?.message || JSON.stringify(data.execution?.error || 'Unknown error');\nconst nowVn = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });\n\nconst isTokenErr = /\\b190\\b|OAuthException|Session has expired/i.test(errMsg);\nconst hint = isTokenErr ? '\\n⚠️ Phát hiện lỗi Facebook Token (190) — kiểm tra Permanent System User Token!' : '';\n\nconst text = [\n  '🚨 LỖI WORKFLOW N8N',\n  `• Workflow: ${wfName}`,\n  `• Node lỗi: ${lastNode}`,\n  `• Execution ID: ${execId}`,\n  `• Thời gian (VN): ${nowVn}`,\n  `• Chi tiết: ${String(errMsg).slice(0, 600)}`,\n  execUrl ? `• Link: ${execUrl}` : '',\n].filter(Boolean).join('\\n') + hint;\n\nreturn [{ json: { text, wfName, lastNode, execId, errMsg, isTokenErr } }];"
+      }
+    },
+    {
+      "id": "wf0-zalo",
+      "name": "Send Zalo Error Alert",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        760,
+        280
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ($json.text).slice(0, 1950) }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Zalo Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Ho_Chi_Minh",
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "tags": []
+}

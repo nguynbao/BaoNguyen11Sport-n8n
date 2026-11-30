@@ -1,0 +1,512 @@
+{
+  "id": "nJhB6W0256yWY88X",
+  "name": "WF3 - Cleanup & Analytics (v3)",
+  "active": true,
+  "nodes": [
+    {
+      "id": "wf3-sticky",
+      "name": "Ghi chú WF3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        -40
+      ],
+      "parameters": {
+        "content": "### WF3 — Dọn dẹp & Đo hiệu quả (06:30 VN hằng ngày)\n• Đánh dấu `Expired` cho bài `Approved` quá `expires_at` hoặc `Pending` quá 3 ngày.\n• Cảnh báo qua Zalo nếu có bài treo ở `Posting` (> 30 phút) hoặc kho `Approved < 2`.\n• Lấy `reach_24h` & `engagement_24h` cho bài `Posted` đủ 24 giờ.\n• Chủ nhật hằng tuần: gửi báo cáo tổng hợp qua Zalo.",
+        "height": 200,
+        "width": 720,
+        "color": 6
+      }
+    },
+    {
+      "id": "wf3-schedule",
+      "name": "Schedule 06:30 VN",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        280
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 6 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf3-read-queue",
+      "name": "Read Content_Queue (WF3)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "alwaysOutputData": true,
+      "position": [
+        440,
+        280
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "xbVIZE4tdVo0hP4G",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf3-analyze",
+      "name": "Analyze Queue & Build Actions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        280
+      ],
+      "parameters": {
+        "jsCode": "const now = Date.now();\nconst THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;\nconst ONE_DAY_MS = 24 * 60 * 60 * 1000;\nconst SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;\n\nconst rows = $input.all().map(i => i.json).filter(r => r && r.source_url);\nconst actions = [];\n\nlet validApprovedCount = 0;\nconst stuckPosting = [];\nlet insightsCount = 0;\n\nfor (const r of rows) {\n  const status = String(r.status || '').trim();\n  const createdMs = r.created_at ? Date.parse(r.created_at) : NaN;\n  const expiresMs = r.expires_at ? Date.parse(r.expires_at) : NaN;\n  const postedMs = r.posted_at ? Date.parse(r.posted_at) : NaN;\n\n  // 1. Expired check\n  if (status === 'Approved' && !Number.isNaN(expiresMs) && expiresMs < now) {\n    actions.push({ json: { _op: 'expire', source_url: r.source_url } });\n    continue;\n  }\n  if (status === 'Pending' && !Number.isNaN(createdMs) && (now - createdMs) > THREE_DAYS_MS) {\n    actions.push({ json: { _op: 'expire', source_url: r.source_url } });\n    continue;\n  }\n\n  if (status === 'Approved') {\n    validApprovedCount++;\n  }\n\n  // 2. Stuck in Posting (WF2 runs at 11:30 & 19:30, so any Posting at 06:30 is stuck > 30m)\n  if (status === 'Posting') {\n    stuckPosting.push(`${r.raw_title || r.source_url}`);\n  }\n\n  // 3. 24h Insights candidate\n  const reachEmpty = r.reach_24h === '' || r.reach_24h === undefined || r.reach_24h === null;\n  if (status === 'Posted' && r.fb_post_id && reachEmpty && !Number.isNaN(postedMs) && (now - postedMs) >= ONE_DAY_MS && insightsCount < 10) {\n    insightsCount++;\n    actions.push({\n      json: {\n        _op: 'insights',\n        source_url: r.source_url,\n        fb_post_id: String(r.fb_post_id).trim(),\n      }\n    });\n  }\n}\n\n// 4. Daily alert (stuck Posting or low Approved stock)\nconst alertLines = [];\nif (stuckPosting.length > 0) {\n  alertLines.push(`🚨 CẢNH BÁO BÀI TREO Ở POSTING (${stuckPosting.length}):`);\n  stuckPosting.slice(0, 5).forEach(t => alertLines.push(`• ${t}`));\n  alertLines.push('👉 Hãy mở Fanpage kiểm tra bài đã lên chưa rồi cập nhật tay trên Sheet (KHÔNG tự động đăng lại).');\n}\nif (validApprovedCount < 2) {\n  alertLines.push(`⚠️ Kho bài Approved còn ít (${validApprovedCount} bài). Vui lòng vào Google Sheet duyệt thêm bài!`);\n}\nif (alertLines.length > 0) {\n  actions.push({\n    json: {\n      _op: 'zalo_alert',\n      text: alertLines.join('\\n'),\n    }\n  });\n}\n\n// 5. Weekly report on Sunday (Asia/Ho_Chi_Minh)\nconst vnNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));\nif (vnNow.getDay() === 0) {\n  const weekRows = rows.filter(r => {\n    const ms = Date.parse(r.posted_at || r.created_at || '');\n    return !Number.isNaN(ms) && (now - ms) <= SEVEN_DAYS_MS;\n  });\n  const posted = weekRows.filter(r => r.status === 'Posted');\n  const rejected = weekRows.filter(r => r.status === 'Rejected');\n  const errors = weekRows.filter(r => r.status === 'Error');\n  const aiEvaluated = weekRows.filter(r => Number(r.score || 0) > 0).length;\n\n  const byCat = {};\n  for (const p of posted) {\n    const cat = p.category || 'Khác';\n    const reach = Number(p.reach_24h || 0);\n    if (!byCat[cat]) byCat[cat] = { count: 0, reachSum: 0, reachCnt: 0 };\n    byCat[cat].count++;\n    if (reach > 0) {\n      byCat[cat].reachSum += reach;\n      byCat[cat].reachCnt++;\n    }\n  }\n\n  const catLines = Object.entries(byCat).map(([cat, s]) => {\n    const avg = s.reachCnt > 0 ? Math.round(s.reachSum / s.reachCnt) : 'N/A';\n    return `  - ${cat}: ${s.count} bài (Reach TB: ${avg})`;\n  });\n\n  const report = [\n    '📊 BÁO CÁO TUẦN PICKLEBALL (WF3)',\n    `• Đã đăng: ${posted.length} bài`,\n    `• Bị loại (Rejected): ${rejected.length} bài`,\n    `• Lỗi (Error): ${errors.length} bài`,\n    `• Số bài qua Gemini AI: ${aiEvaluated} bài`,\n    catLines.length ? '• Theo nhóm nội dung:\\n' + catLines.join('\\n') : '',\n  ].filter(Boolean).join('\\n');\n\n  actions.push({\n    json: {\n      _op: 'zalo_alert',\n      text: report,\n    }\n  });\n}\n\nreturn actions;"
+      }
+    },
+    {
+      "id": "wf3-if-expire",
+      "name": "Is Expire?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        940,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-expire",
+              "leftValue": "={{ $json._op }}",
+              "rightValue": "expire",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf3-mark-expired",
+      "name": "Mark Status = Expired",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1200,
+        60
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_url": "={{ $json.source_url }}",
+            "status": "Expired"
+          },
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "source_url"
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "xbVIZE4tdVo0hP4G",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf3-if-insights",
+      "name": "Is Insights?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        940,
+        280
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-insights",
+              "leftValue": "={{ $json._op }}",
+              "rightValue": "insights",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf3-fb-insights",
+      "name": "Fetch FB Post Metrics",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "onError": "continueErrorOutput",
+      "position": [
+        1200,
+        260
+      ],
+      "parameters": {
+        "httpRequestMethod": "GET",
+        "graphApiVersion": "v22.0",
+        "node": "={{ $json.fb_post_id }}",
+        "edge": "",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "fields",
+                "value": "shares,comments.summary(true),reactions.summary(true),insights.metric(post_impressions_unique)"
+              }
+            ]
+          }
+        }
+      },
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "7DcP52IrPZOBH2PQ",
+          "name": "Facebook Graph account"
+        }
+      }
+    },
+    {
+      "id": "wf3-parse-insights",
+      "name": "Parse 24h Metrics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        240
+      ],
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst sources = $('Is Insights?').all(0);\nconst out = [];\n\nfor (let i = 0; i < items.length; i++) {\n  const d = items[i].json || {};\n  const src = (sources[i] && sources[i].json) ? sources[i].json : {};\n  const reactions = Number(d.reactions?.summary?.total_count || 0);\n  const comments = Number(d.comments?.summary?.total_count || 0);\n  const shares = Number(d.shares?.count || 0);\n  const engagement = reactions + comments + shares;\n\n  let reach = 0;\n  const ins = d.insights?.data || [];\n  if (Array.isArray(ins) && ins.length > 0 && Array.isArray(ins[0].values) && ins[0].values.length > 0) {\n    reach = Number(ins[0].values[0].value || 0);\n  }\n\n  out.push({\n    json: {\n      source_url: src.source_url,\n      reach_24h: reach,\n      engagement_24h: engagement,\n    }\n  });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "wf3-save-metrics",
+      "name": "Save 24h Metrics to Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1680,
+        240
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_url": "={{ $json.source_url }}",
+            "reach_24h": "={{ $json.reach_24h }}",
+            "engagement_24h": "={{ $json.engagement_24h }}"
+          },
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reach_24h",
+              "displayName": "reach_24h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "engagement_24h",
+              "displayName": "engagement_24h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "source_url"
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "xbVIZE4tdVo0hP4G",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf3-if-zalo",
+      "name": "Is Zalo Alert?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        940,
+        480
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-zalo",
+              "leftValue": "={{ $json._op }}",
+              "rightValue": "zalo_alert",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf3-zalo",
+      "name": "Send Zalo WF3 Alert",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        1200,
+        480
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ($json.text).slice(0, 1950) }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Schedule 06:30 VN": {
+      "main": [
+        [
+          {
+            "node": "Read Content_Queue (WF3)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Content_Queue (WF3)": {
+      "main": [
+        [
+          {
+            "node": "Analyze Queue & Build Actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Queue & Build Actions": {
+      "main": [
+        [
+          {
+            "node": "Is Expire?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is Insights?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is Zalo Alert?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Expire?": {
+      "main": [
+        [
+          {
+            "node": "Mark Status = Expired",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Is Insights?": {
+      "main": [
+        [
+          {
+            "node": "Fetch FB Post Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Fetch FB Post Metrics": {
+      "main": [
+        [
+          {
+            "node": "Parse 24h Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Parse 24h Metrics": {
+      "main": [
+        [
+          {
+            "node": "Save 24h Metrics to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Zalo Alert?": {
+      "main": [
+        [
+          {
+            "node": "Send Zalo WF3 Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "errorWorkflow": "Tz4Jrns6v4od9zaF",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Schedule 06:30 VN": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "tags": []
+}

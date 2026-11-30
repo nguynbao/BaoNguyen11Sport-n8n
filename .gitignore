@@ -1,0 +1,8 @@
+# Secrets & local environment
+.env
+*.key
+*.pem
+
+# OS & logs
+.DS_Store
+*.log
