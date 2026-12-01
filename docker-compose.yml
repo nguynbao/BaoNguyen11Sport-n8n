@@ -55,12 +55,96 @@ services:
       - ZALO_LUNCH_BOT_TOKEN=${ZALO_LUNCH_BOT_TOKEN:-}
       - ZALO_LUNCH_GROUP_ID=${ZALO_LUNCH_GROUP_ID:-}
       - FB_PAGE_ID=${FB_PAGE_ID:-}
+      - VIDEO_WORKER_URL=${VIDEO_WORKER_URL:-http://video-worker:8000}
+      - GDRIVE_PREVIEW_FOLDER_ID=${GDRIVE_PREVIEW_FOLDER_ID:-}
+      - TIKTOK_PRIVACY_LEVEL=${TIKTOK_PRIVACY_LEVEL:-SELF_ONLY}
+      - TIKTOK_PUBLISH_MODE=${TIKTOK_PUBLISH_MODE:-DIRECT}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - n8n_data:/home/node/.n8n
       - ./workflows:/backup/workflows:ro
+      - ./media_tmp:/data/media_tmp
+
+  douyin-postgres:
+    image: timescale/timescaledb-ha:pg16
+    container_name: douyin-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=dtk
+      - POSTGRES_PASSWORD=${DTK_PG_PASSWORD:-dtk_local_pass}
+      - POSTGRES_DB=dtk
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dtk -d dtk"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - douyin_pg_data:/var/lib/postgresql/data
+
+  douyin-redis:
+    image: redis:7-alpine
+    container_name: douyin-redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  douyin-api:
+    image: evil0ctal/douyin_tiktok_download_api:latest
+    container_name: douyin-api
+    restart: unless-stopped
+    depends_on:
+      douyin-postgres:
+        condition: service_healthy
+      douyin-redis:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c", "dtk migrate && dtk worker & exec dtk serve --host 0.0.0.0 --port 8000"]
+    environment:
+      - DTK_SECRET_KEY=${DTK_SECRET_KEY:-}
+      - DTK_DATABASE_URL=postgresql+asyncpg://dtk:${DTK_PG_PASSWORD:-dtk_local_pass}@douyin-postgres:5432/dtk
+      - DTK_REDIS_URL=redis://douyin-redis:6379/0
+    ports:
+      - "8080:8000"
+
+  video-worker:
+    build:
+      context: ./video-worker
+    container_name: video-worker
+    restart: unless-stopped
+    depends_on:
+      ollama:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    environment:
+      - MEDIA_TMP_DIR=/data/media_tmp
+      - CONTAINER_MEDIA_DIR=/data/media_tmp
+      - OLLAMA_HOST_URL=${OLLAMA_BASE_URL:-http://ollama:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen3:14b}
+      - WHISPER_MODEL=${WHISPER_MODEL:-small}
+      - WHISPER_DEVICE=${WHISPER_DEVICE:-auto}
+      - DOUYIN_API_URL=${DOUYIN_API_URL:-http://douyin-api:8000}
+      - DOUYIN_API_KEY=${DOUYIN_API_KEY:-}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    volumes:
+      - ./media_tmp:/data/media_tmp
+      - whisper_cache:/root/.cache/huggingface
 
 volumes:
   n8n_data:
     name: n8n_data
   ollama_data:
     name: ollama_data
+  whisper_cache:
+    name: whisper_cache
+  douyin_pg_data:
+    name: douyin_pg_data

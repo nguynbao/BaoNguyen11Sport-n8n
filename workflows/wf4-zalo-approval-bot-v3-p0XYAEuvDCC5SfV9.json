@@ -1,7 +1,11 @@
 {
+  "updatedAt": "2026-12-01T07:10:03.674Z",
+  "createdAt": "2026-11-30T04:54:37.216Z",
   "id": "p0XYAEuvDCC5SfV9",
   "name": "WF4 - Zalo Approval Bot (v3)",
+  "description": null,
   "active": true,
+  "isArchived": false,
   "nodes": [
     {
       "id": "wf4-sticky",
@@ -13,7 +17,7 @@
         -40
       ],
       "parameters": {
-        "content": "### WF4 — Duyệt bài qua Zalo Bot (Polling mỗi 1 phút)\n• Chỉ nhận lệnh từ đúng `ZALO_CHAT_ID` của bạn.\n• Lệnh hỗ trợ: `list` / `danh sách` | `duyệt` / `ok` / `đồng ý` (+ số thứ tự) | `bỏ` / `loại` (+ số thứ tự).\n• Duyệt xong tự ghi `status = Approved`, `approved_at`, `expires_at` (+48h) → WF2 tự đăng!",
+        "content": "### WF4 — Duyệt bài Facebook & Video TikTok qua Zalo Bot (Polling mỗi 1 phút)\n• Chỉ nhận lệnh từ đúng `ZALO_CHAT_ID` của bạn.\n• Facebook: `list` | `duyệt [số]` | `bỏ [số]`.\n• TikTok: `tt list` | `tt duyệt [số]` | `tt bỏ [số]` | hoặc gửi thẳng link Douyin (`v.douyin.com/...`) để AI dịch & lồng tiếng Việt/Anh!",
         "height": 180,
         "width": 720,
         "color": 4
@@ -44,11 +48,11 @@
       "name": "Poll Zalo getUpdates",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "onError": "continueErrorOutput",
       "position": [
         440,
         280
       ],
-      "onError": "continueErrorOutput",
       "parameters": {
         "method": "POST",
         "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/getUpdates",
@@ -70,7 +74,449 @@
         280
       ],
       "parameters": {
-        "jsCode": "const allowedChatId = String($env.ZALO_CHAT_ID || '').trim();\nconst resp = $input.first().json || {};\nif (!resp.ok || !resp.result) return [];\n\nconst items = Array.isArray(resp.result) ? resp.result : [resp.result];\nconst cmds = [];\n\nfor (const it of items) {\n  const msg = it.message || it;\n  const chatId = String(msg.chat?.id || msg.from?.id || '').trim();\n  if (!chatId || (allowedChatId && chatId !== allowedChatId)) continue;\n  if (msg.from?.is_bot) continue;\n\n  const rawText = String(msg.text || '').trim().normalize('NFC');\n  if (!rawText) continue;\n  const low = rawText.toLowerCase();\n\n  let action = 'help';\n  let index = 1;\n  const numMatch = low.match(/(\\d+)/);\n  if (numMatch) index = Math.max(1, parseInt(numMatch[1], 10));\n\n  // Dùng ranh giới khoảng trắng/dấu câu thay cho \b để hỗ trợ chính xác cả chữ viết hoa đầu câu & tiếng Việt có dấu (Bỏ, Được, Duyệt, Đồng ý, Hủy...)\n  const listRe = /(?:^|[\\s,.;:!?])(list|ds|danh\\s*s[aá]ch|pending|xem)(?=$|[\\s,.;:!?])/i;\n  const approveRe = /(?:^|[\\s,.;:!?])(duy[eệ]t|duyet|ok+e*|okay|okie|đ[uư][oợ]c|duoc|đc|dc|đ[oồ]ng\\s*[yý]|dong\\s*y|ch[oố]t|chot|đ[aă]ng|dang|l[eê]n|yes|approve)(?=$|[\\s,.;:!?])/i;\n  const rejectRe = /(?:^|[\\s,.;:!?])(b[oỏ]|bo|lo[aạ]i|loai|kh[oô]ng|khong|ko|k|h[uủ]y|huy|skip|next|reject|no)(?=$|[\\s,.;:!?])/i;\n\n  if (listRe.test(low)) {\n    action = 'list';\n  } else if (approveRe.test(low)) {\n    action = 'approve';\n  } else if (rejectRe.test(low)) {\n    action = 'reject';\n  }\n\n  cmds.push({ json: { chatId, rawText, action, index } });\n}\n\nreturn cmds;"
+        "jsCode": "const allowedChatId = String($env.ZALO_CHAT_ID || '').trim();\nconst resp = $input.first().json || {};\nif (!resp.ok || !resp.result) return [];\nconst items = Array.isArray(resp.result) ? resp.result : [resp.result];\nconst cmds = [];\nfor (const it of items) {\n  const msg = it.message || it;\n  const chatId = String(msg.chat?.id || msg.from?.id || '').trim();\n  if (!chatId || (allowedChatId && chatId !== allowedChatId)) continue;\n  if (msg.from?.is_bot) continue;\n  const rawText = String(msg.text || '').trim().normalize('NFC');\n  if (!rawText) continue;\n  const low = rawText.toLowerCase();\n  const douyinMatch = rawText.match(/https?:\\/\\/(?:v\\.douyin\\.com|www\\.douyin\\.com|www\\.iesdouyin\\.com)\\/\\S+/i);\n  if (douyinMatch) {\n    cmds.push({ json: { chatId, rawText, platform: 'douyin_url', action: 'ingest_douyin', index: 1, douyin_url: douyinMatch[0].replace(/[.,!?;:\"'）)】」]+$/, '') } });\n    continue;\n  }\n  const isTikTok = /^(?:tt|tiktok)\\b/i.test(low) || /\\b(?:tt|tiktok)\\s+(?:list|ds|duy[eệ]t|duyet|ok|b[oỏ]|bo|lo[aạ]i|h[uủ]y)/i.test(low);\n  const cmdBody = isTikTok ? low.replace(/^(?:tt|tiktok)\\s*/i, '').trim() : low;\n  let action = 'help';\n  let index = 1;\n  const numMatch = cmdBody.match(/(\\d+)/);\n  if (numMatch) index = Math.max(1, parseInt(numMatch[1], 10));\n  const listRe = /(?:^|[\\s,.;:!?])(list|ds|danh\\s*s[aá]ch|pending|xem)(?=$|[\\s,.;:!?])/i;\n  const approveRe = /(?:^|[\\s,.;:!?])(duy[eệ]t|duyet|ok+e*|okay|okie|đ[uư][oợ]c|duoc|đc|dc|đ[oồ]ng\\s*[yý]|dong\\s*y|ch[oố]t|chot|đ[aă]ng|dang|l[eê]n|yes|approve)(?=$|[\\s,.;:!?])/i;\n  const rejectRe = /(?:^|[\\s,.;:!?])(b[oỏ]|bo|lo[aạ]i|loai|kh[oô]ng|khong|ko|k|h[uủ]y|huy|skip|next|reject|no)(?=$|[\\s,.;:!?])/i;\n  if (listRe.test(cmdBody)) { action = 'list'; } else if (approveRe.test(cmdBody)) { action = 'approve'; } else if (rejectRe.test(cmdBody)) { action = 'reject'; }\n  cmds.push({ json: { chatId, rawText, platform: isTikTok ? 'tiktok' : 'facebook', action, index } });\n}\nreturn cmds;"
+      }
+    },
+    {
+      "id": "wf4-if-douyin",
+      "name": "Is Douyin Link?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-douyin-url",
+              "leftValue": "={{ $json.platform }}",
+              "rightValue": "douyin_url",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf4-trigger-tt1",
+      "name": "Trigger WF_TT1 Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        1120,
+        -80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/douyin-ingest",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ douyin_url: $json.douyin_url, source_name: 'Zalo Direct' }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "wf4-reply-douyin",
+      "name": "Reply Zalo Douyin Queued",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        1360,
+        -80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('⏳ Đã nhận link Douyin: ' + $('Parse Zalo Command').item.json.douyin_url + '\\nHệ thống đang tải sạch watermark, dịch & lồng tiếng Việt + Anh. Xong sẽ gửi link Google Drive về đây cho bạn duyệt!').slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "wf4-if-tt",
+      "name": "Is TikTok Command?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1080,
+        260
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-tt-cmd",
+              "leftValue": "={{ $json.platform }}",
+              "rightValue": "tiktok",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf4-read-tt",
+      "name": "Read Pending TT Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "alwaysOutputData": true,
+      "position": [
+        1320,
+        620
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "TikTok_Queue",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf4-resolve-tt",
+      "name": "Resolve TT Action & Target",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        620
+      ],
+      "parameters": {
+        "jsCode": "const cmd = $('Parse Zalo Command').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r && r.douyin_id);\nconst pending = rows.filter(r => String(r.status || '').trim() === 'Pending').sort((a, b) => { const ca = Date.parse(a.created_at || 0) || 0; const cb = Date.parse(b.created_at || 0) || 0; if (cb !== ca) return cb - ca; return Number(b.score || 0) - Number(a.score || 0); });\nif (cmd.action === 'help') { return [{ json: { _route: 'reply_only', replyText: '🎬 Lệnh TikTok hỗ trợ:\\n• \"tt list\" — xem video Pending\\n• \"tt duyệt\" hoặc \"tt duyệt 2\" — duyệt đăng 2 kênh VN & EN\\n• \"tt bỏ\" hoặc \"tt bỏ 2\" — loại video\\n• Gửi thẳng link Douyin để xử lý ngay!' } }]; }\nif (pending.length === 0) { return [{ json: { _route: 'reply_only', replyText: 'ℹ️ Hiện không còn video TikTok Pending nào trong kho TikTok_Queue.' } }]; }\nif (cmd.action === 'list') {\n  const lines = pending.slice(0, 8).map((r, i) => `${i + 1}. [${r.score || '?'}đ | ${r.duration_sec || '?'}s] ${String(r.title_vi || r.raw_title || '').slice(0, 55)}\\n   👀 VI: ${r.preview_url_vi || 'N/A'}`);\n  return [{ json: { _route: 'reply_only', replyText: `🎬 DANH SÁCH TIKTOK PENDING (${pending.length} video):\\n` + lines.join('\\n') + '\\n\\n👉 Nhắn \"tt duyệt <số>\" hoặc \"tt bỏ <số>\"' } }];\n}\nconst idx = cmd.index - 1;\nconst target = pending[idx];\nif (!target) { return [{ json: { _route: 'reply_only', replyText: `⚠️ Không tìm thấy video số ${cmd.index} (hiện có ${pending.length} video Pending). Gõ \"tt list\" để xem lại.` } }]; }\nconst nowIso = new Date().toISOString();\nconst expIso = new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString();\nreturn [{ json: { _route: cmd.action, douyin_id: target.douyin_id, title_vi: target.title_vi || target.raw_title || target.douyin_id, score: target.score, approved_at: nowIso, expires_at: expIso } }];"
+      }
+    },
+    {
+      "id": "wf4-tt-if-app",
+      "name": "TT Approve?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        540
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-tt-app",
+              "leftValue": "={{ $json._route }}",
+              "rightValue": "approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf4-tt-sheet-app",
+      "name": "Set TT Status = Approved",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2040,
+        460
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "TikTok_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "douyin_id": "={{ $json.douyin_id }}",
+            "status": "Approved",
+            "approved_at": "={{ $json.approved_at }}",
+            "expires_at": "={{ $json.expires_at }}"
+          },
+          "schema": [
+            {
+              "id": "douyin_id",
+              "displayName": "douyin_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approved_at",
+              "displayName": "approved_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expires_at",
+              "displayName": "expires_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "douyin_id"
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf4-tt-reply-app",
+      "name": "Reply Zalo TT Approved",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        2280,
+        460
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('✅ Đã duyệt video TikTok: ' + $('Resolve TT Action & Target').item.json.title_vi + '\\nWF_TT2 sẽ tự động đăng cả 2 kênh Việt & Anh trong vòng 30 phút!').slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "wf4-tt-if-rej",
+      "name": "TT Reject?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        720
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-tt-rej",
+              "leftValue": "={{ $json._route }}",
+              "rightValue": "reject",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf4-tt-sheet-rej",
+      "name": "Set TT Status = Rejected",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2040,
+        660
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "TikTok_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "douyin_id": "={{ $json.douyin_id }}",
+            "status": "Rejected",
+            "score_reason": "rejected_via_zalo"
+          },
+          "schema": [
+            {
+              "id": "douyin_id",
+              "displayName": "douyin_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score_reason",
+              "displayName": "score_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "douyin_id"
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "wf4-tt-reply-rej",
+      "name": "Reply Zalo TT Rejected",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        2280,
+        660
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('🗑 Đã loại video TikTok: ' + $('Resolve TT Action & Target').item.json.title_vi).slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "wf4-tt-reply-info",
+      "name": "Reply Zalo TT Info / List",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        2040,
+        840
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ($json.replyText).slice(0, 1950) }) }}",
+        "options": {}
       }
     },
     {
@@ -78,17 +524,11 @@
       "name": "Read Pending Rows (WF4)",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
+      "alwaysOutputData": true,
       "position": [
         920,
         280
       ],
-      "alwaysOutputData": true,
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "vOpBjbkdYVvemPTb",
-          "name": "Google Sheets account"
-        }
-      },
       "parameters": {
         "resource": "sheet",
         "operation": "read",
@@ -103,6 +543,12 @@
           "mode": "name"
         },
         "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
       }
     },
     {
@@ -115,7 +561,7 @@
         280
       ],
       "parameters": {
-        "jsCode": "const cmd = $('Parse Zalo Command').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r && r.source_url);\nconst pending = rows\n  .filter(r => String(r.status || '').trim() === 'Pending')\n  .sort((a, b) => {\n    const ca = Date.parse(a.created_at || 0) || 0;\n    const cb = Date.parse(b.created_at || 0) || 0;\n    if (cb !== ca) return cb - ca;\n    return Number(b.score || 0) - Number(a.score || 0);\n  });\n\nif (cmd.action === 'help') {\n  return [{\n    json: {\n      _route: 'reply_only',\n      replyText: '🤖 Lệnh hỗ trợ:\\n• \"list\" — xem các bài Pending\\n• \"duyệt\" hoặc \"duyệt 2\" — duyệt bài (tự đăng trong 15p)\\n• \"bỏ\" hoặc \"bỏ 2\" — loại bài',\n    }\n  }];\n}\n\nif (pending.length === 0) {\n  return [{\n    json: {\n      _route: 'reply_only',\n      replyText: 'ℹ️ Hiện không còn bài Pending nào trong kho Content_Queue.',\n    }\n  }];\n}\n\nif (cmd.action === 'list') {\n  const lines = pending.slice(0, 8).map((r, i) => {\n    const img = r.image_url ? '🖼' : '📝';\n    return `${i + 1}. [${r.score || '?'}đ] ${img} ${String(r.raw_title || '').slice(0, 65)}`;\n  });\n  return [{\n    json: {\n      _route: 'reply_only',\n      replyText: `📋 DANH SÁCH PENDING (${pending.length} bài):\\n` + lines.join('\\n') + '\\n\\n👉 Nhắn \"duyệt <số>\" hoặc \"bỏ <số>\"',\n    }\n  }];\n}\n\nconst idx = cmd.index - 1;\nconst target = pending[idx];\nif (!target) {\n  return [{\n    json: {\n      _route: 'reply_only',\n      replyText: `⚠️ Không tìm thấy bài số ${cmd.index} (hiện có ${pending.length} bài Pending). Gõ \"list\" để xem lại.`,\n    }\n  }];\n}\n\nconst nowIso = new Date().toISOString();\nconst expIso = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();\n\nreturn [{\n  json: {\n    _route: cmd.action,\n    source_url: target.source_url,\n    raw_title: target.raw_title,\n    score: target.score,\n    approved_at: nowIso,\n    expires_at: expIso,\n  }\n}];"
+        "jsCode": "const cmd = $('Parse Zalo Command').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r && r.source_url);\nconst pending = rows.filter(r => String(r.status || '').trim() === 'Pending').sort((a, b) => { const ca = Date.parse(a.created_at || 0) || 0; const cb = Date.parse(b.created_at || 0) || 0; if (cb !== ca) return cb - ca; return Number(b.score || 0) - Number(a.score || 0); });\nif (cmd.action === 'help') { return [{ json: { _route: 'reply_only', replyText: '🤖 Lệnh hỗ trợ:\\n• Facebook: \"list\", \"duyệt [số]\", \"bỏ [số]\"\\n• TikTok: \"tt list\", \"tt duyệt [số]\", \"tt bỏ [số]\"\\n• Hoặc gửi thẳng link Douyin (`v.douyin.com/...`) để AI dịch & lồng tiếng!' } }]; }\nif (pending.length === 0) { return [{ json: { _route: 'reply_only', replyText: 'ℹ️ Hiện không còn bài Pending nào trong kho Content_Queue.' } }]; }\nif (cmd.action === 'list') {\n  const lines = pending.slice(0, 8).map((r, i) => { const img = r.image_url ? '🖼' : '📝'; return `${i + 1}. [${r.score || '?'}đ] ${img} ${String(r.raw_title || '').slice(0, 65)}`; });\n  return [{ json: { _route: 'reply_only', replyText: `📋 DANH SÁCH PENDING (${pending.length} bài):\\n` + lines.join('\\n') + '\\n\\n👉 Nhắn \"duyệt <số>\" hoặc \"bỏ <số>\"' } }];\n}\nconst idx = cmd.index - 1;\nconst target = pending[idx];\nif (!target) { return [{ json: { _route: 'reply_only', replyText: `⚠️ Không tìm thấy bài số ${cmd.index} (hiện có ${pending.length} bài Pending). Gõ \"list\" để xem lại.` } }]; }\nconst nowIso = new Date().toISOString();\nconst expIso = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();\nreturn [{ json: { _route: cmd.action, source_url: target.source_url, raw_title: target.raw_title, score: target.score, approved_at: nowIso, expires_at: expIso } }];"
       }
     },
     {
@@ -160,12 +606,6 @@
         1660,
         80
       ],
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "vOpBjbkdYVvemPTb",
-          "name": "Google Sheets account"
-        }
-      },
       "parameters": {
         "resource": "sheet",
         "operation": "update",
@@ -232,21 +672,27 @@
           ]
         },
         "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
       }
     },
     {
       "id": "wf4-reply-approve",
       "name": "Reply Zalo Approved",
+      "disabled": false,
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
       "position": [
         1920,
         80
       ],
-      "disabled": false,
-      "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 3000,
       "parameters": {
         "method": "POST",
         "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
@@ -298,12 +744,6 @@
         1660,
         340
       ],
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "vOpBjbkdYVvemPTb",
-          "name": "Google Sheets account"
-        }
-      },
       "parameters": {
         "resource": "sheet",
         "operation": "update",
@@ -360,21 +800,27 @@
           ]
         },
         "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
       }
     },
     {
       "id": "wf4-reply-reject",
       "name": "Reply Zalo Rejected",
+      "disabled": false,
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
       "position": [
         1920,
         340
       ],
-      "disabled": false,
-      "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 3000,
       "parameters": {
         "method": "POST",
         "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
@@ -387,16 +833,16 @@
     {
       "id": "wf4-reply-info",
       "name": "Reply Zalo Info / List",
+      "disabled": false,
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
       "position": [
         1660,
         520
       ],
-      "disabled": false,
-      "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 3000,
       "parameters": {
         "method": "POST",
         "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
@@ -435,7 +881,134 @@
       "main": [
         [
           {
+            "node": "Is Douyin Link?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Douyin Link?": {
+      "main": [
+        [
+          {
+            "node": "Trigger WF_TT1 Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is TikTok Command?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger WF_TT1 Webhook": {
+      "main": [
+        [
+          {
+            "node": "Reply Zalo Douyin Queued",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is TikTok Command?": {
+      "main": [
+        [
+          {
+            "node": "Read Pending TT Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Read Pending Rows (WF4)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Pending TT Rows": {
+      "main": [
+        [
+          {
+            "node": "Resolve TT Action & Target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve TT Action & Target": {
+      "main": [
+        [
+          {
+            "node": "TT Approve?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT Approve?": {
+      "main": [
+        [
+          {
+            "node": "Set TT Status = Approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TT Reject?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set TT Status = Approved": {
+      "main": [
+        [
+          {
+            "node": "Reply Zalo TT Approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT Reject?": {
+      "main": [
+        [
+          {
+            "node": "Set TT Status = Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Zalo TT Info / List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set TT Status = Rejected": {
+      "main": [
+        [
+          {
+            "node": "Reply Zalo TT Rejected",
             "type": "main",
             "index": 0
           }
@@ -539,5 +1112,37 @@
       ]
     }
   },
-  "tags": []
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "903f5e0b-1d7b-4b97-a780-6248e145c444",
+  "activeVersionId": "903f5e0b-1d7b-4b97-a780-6248e145c444",
+  "versionCounter": 4,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-11-30T04:54:37.218Z",
+      "createdAt": "2026-11-30T04:54:37.218Z",
+      "role": "workflow:owner",
+      "workflowId": "p0XYAEuvDCC5SfV9",
+      "projectId": "Hy6cZM4p8iuSPcds",
+      "project": {
+        "updatedAt": "2026-10-28T03:36:00.851Z",
+        "createdAt": "2026-10-28T03:30:05.037Z",
+        "id": "Hy6cZM4p8iuSPcds",
+        "name": "Sport Viet Nam <11sport.vn@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "d4cf7d98-4e9a-4c0a-8a3e-0767188fd7ac"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
 }

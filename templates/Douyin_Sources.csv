@@ -1,0 +1,4 @@
+source_name,source_type,query_or_uid,category,active,min_sec,max_sec,notes
+Douyin - Hashtag Pickleball,hashtag,匹克球,match,Y,10,150,Quét video theo hashtag #匹克球 trên Douyin
+Douyin - Hashtag Review Vợt,hashtag,匹克球拍,review,Y,15,180,Quét video theo hashtag #匹克球拍 (vợt Pickleball)
+Douyin - Creator Pickleball (Điền sec_user_id),user,,match,N,12,150,Điền sec_user_id của kênh Douyin Pickleball và bật active=Y

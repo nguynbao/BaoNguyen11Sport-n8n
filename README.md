@@ -154,3 +154,27 @@ Trong dự án này, **Ollama** được đóng gói sẵn trong `docker-compose
 ### Địa chỉ kết nối (Base URL)
 - **Từ bên trong n8n (cùng mạng Docker):** `http://ollama:11434` (hoặc `http://host.docker.internal:11434`)
 - **Từ máy host Windows:** `http://localhost:11434`
+
+---
+
+## 8. Tự động hóa Douyin → TikTok (Song ngữ Việt & Anh tách 2 kênh)
+
+Hệ thống bổ sung bộ xử lý video local (`video-worker` + `douyin-api`) và 3 workflow mới (`WF_TT1`, `WF_TT2`, `WF_TT3`) kết nối chung với `WF0` và `WF4` (Zalo Bot).
+
+### Kiến trúc & Dịch vụ mới
+- **`douyin-api` (`http://localhost:8080`)**: Parser tải video Douyin sạch watermark và tìm kiếm theo từ khóa/kênh.
+- **`video-worker` (`http://localhost:8000`)**: Dùng GPU **RTX 3050** (`faster-whisper`) nhận diện thoại tiếng Trung kèm timestamp → gọi **Ollama (`qwen3:14b`)** chấm điểm & dịch Việt/Anh khớp thời lượng → **Edge-TTS** lồng tiếng + **FFmpeg** mix nền sân đấu (auto-ducking) + burn phụ đề `.ass` → xuất 2 file `_vi.mp4` và `_en.mp4` trong `media_tmp/output/`.
+- **Preview qua Google Drive**: `WF_TT1` upload tạm 2 video thành phẩm lên Google Drive và gửi link xem trước về Zalo.
+- **Duyệt qua Zalo Bot (`WF4` dùng chung)**:
+  - `tt list` — xem các video TikTok đang `Pending`
+  - `tt duyệt` hoặc `tt duyệt 2` — duyệt đăng cả 2 kênh VN & EN
+  - `tt bỏ` hoặc `tt bỏ 2` — loại video
+  - **Gửi thẳng link Douyin (`https://v.douyin.com/...`)** — ưu tiên tải, lồng tiếng và gửi preview về Zalo ngay lập tức.
+
+### Thiết lập lần đầu cho TikTok
+1. Tạo thêm 2 tab trong Google Sheet hiện tại từ [Douyin_Sources.csv](file:///c:/11Sport-automation/templates/Douyin_Sources.csv) và [TikTok_Queue.csv](file:///c:/11Sport-automation/templates/TikTok_Queue.csv).
+2. Trong **n8n UI**, tạo Credential:
+   - **Google Drive OAuth2** → gắn vào các node Google Drive trong `WF_TT1` và `WF_TT3`.
+   - **TikTok VN OAuth2** & **TikTok EN OAuth2** (`OAuth2 API`, scope `video.publish` hoặc `video.upload`) → gắn vào `WF_TT2`.
+3. Chạy `python scripts/deploy-tiktok-workflows.py` để đẩy/cập nhật `WF_TT1`, `WF_TT2`, `WF_TT3` và `WF4`.
+4. Kiểm tra `TIKTOK_PUBLISH_MODE` (`DIRECT` hoặc `INBOX`) và `TIKTOK_PRIVACY_LEVEL` (`SELF_ONLY` khi chưa Audit, `PUBLIC_TO_EVERYONE` sau khi TikTok duyệt App) trong `.env`.

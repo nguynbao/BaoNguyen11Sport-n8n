@@ -1,0 +1,246 @@
+{
+  "updatedAt": "2026-12-01T07:07:54.604Z",
+  "createdAt": "2026-12-01T07:07:54.604Z",
+  "id": "9MPnY8Phyln40XhN",
+  "name": "WF_TT3 - Cleanup TikTok Media & Drive",
+  "description": null,
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "tt3-sticky",
+      "name": "Ghi chú WF_TT3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        140,
+        40
+      ],
+      "parameters": {
+        "content": "### WF_TT3 — Dọn file video tạm trên ổ đĩa & Google Drive\n1. Chạy 06:45 hằng ngày: đánh dấu Expired các bài Pending/Approved quá hạn, xóa file preview trên Google Drive của bài Posted > 24h hoặc Rejected/Expired, và gọi `video-worker /cleanup`.",
+        "height": 130,
+        "width": 640,
+        "color": 4
+      }
+    },
+    {
+      "id": "tt3-sched",
+      "name": "Schedule 06:45 VN",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        160,
+        260
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "45 6 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tt3-read",
+      "name": "Read TikTok_Queue (WF_TT3)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "alwaysOutputData": true,
+      "position": [
+        380,
+        260
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "TikTok_Queue",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "tt3-analyze",
+      "name": "Analyze TikTok Cleanup",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        260
+      ],
+      "parameters": {
+        "jsCode": "const now = Date.now();\nconst DAY_MS = 24 * 60 * 60 * 1000;\nconst rows = $input.all().map(i => i.json).filter(r => r && r.douyin_id);\nconst localFiles = [];\nconst expireRows = [];\nconst driveIds = [];\nfor (const r of rows) {\n  const st = String(r.status || '').trim();\n  const expMs = Date.parse(r.expires_at || 0);\n  const postedMs = Date.parse(r.posted_at || 0);\n  if ((st === 'Pending' || st === 'Approved') && !Number.isNaN(expMs) && expMs < now) { expireRows.push(r.douyin_id); }\n  const shouldCleanMedia = st === 'Rejected' || st === 'Expired' || (st === 'Posted' && !Number.isNaN(postedMs) && (now - postedMs) > DAY_MS);\n  if (shouldCleanMedia) {\n    if (r.file_vi) localFiles.push(r.file_vi);\n    if (r.file_en) localFiles.push(r.file_en);\n    if (r.gdrive_file_id_vi) driveIds.push(r.gdrive_file_id_vi);\n    if (r.gdrive_file_id_en) driveIds.push(r.gdrive_file_id_en);\n  }\n}\nreturn [{ json: { expire_ids: expireRows, local_files: localFiles, drive_ids: driveIds } }];"
+      }
+    },
+    {
+      "id": "tt3-clean-local",
+      "name": "Cleanup Local Media (Worker)",
+      "notes": "Why HTTP: Calls video-worker /cleanup to purge stale MP4 files.",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        840,
+        260
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.VIDEO_WORKER_URL || 'http://video-worker:8000').replace(/\\/$/, '') + '/cleanup' }}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ files: $json.local_files || [], older_than_hours: 72 }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "tt3-split-drive",
+      "name": "Expand Drive IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        260
+      ],
+      "parameters": {
+        "jsCode": "const ids = $('Analyze TikTok Cleanup').first().json.drive_ids || [];\nreturn ids.filter(Boolean).map(id => ({ json: { file_id: id } }));"
+      }
+    },
+    {
+      "id": "tt3-del-drive",
+      "name": "Delete Preview From Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "onError": "continueRegularOutput",
+      "position": [
+        1280,
+        260
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "operation": "deleteFile",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.file_id }}"
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Schedule 06:45 VN": {
+      "main": [
+        [
+          {
+            "node": "Read TikTok_Queue (WF_TT3)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read TikTok_Queue (WF_TT3)": {
+      "main": [
+        [
+          {
+            "node": "Analyze TikTok Cleanup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze TikTok Cleanup": {
+      "main": [
+        [
+          {
+            "node": "Cleanup Local Media (Worker)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cleanup Local Media (Worker)": {
+      "main": [
+        [
+          {
+            "node": "Expand Drive IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand Drive IDs": {
+      "main": [
+        [
+          {
+            "node": "Delete Preview From Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "errorWorkflow": "Tz4Jrns6v4od9zaF",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "cce11156-d2ac-4f6a-8c43-4516905ded98",
+  "activeVersionId": null,
+  "versionCounter": 1,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-12-01T07:07:54.608Z",
+      "createdAt": "2026-12-01T07:07:54.608Z",
+      "role": "workflow:owner",
+      "workflowId": "9MPnY8Phyln40XhN",
+      "projectId": "Hy6cZM4p8iuSPcds",
+      "project": {
+        "updatedAt": "2026-10-28T03:36:00.851Z",
+        "createdAt": "2026-10-28T03:30:05.037Z",
+        "id": "Hy6cZM4p8iuSPcds",
+        "name": "Sport Viet Nam <11sport.vn@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "d4cf7d98-4e9a-4c0a-8a3e-0767188fd7ac"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

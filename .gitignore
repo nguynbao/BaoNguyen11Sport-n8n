@@ -7,6 +7,12 @@
 .DS_Store
 *.log
 
-# Python cache
+# Python cache & venv
 __pycache__/
 *.pyc
+.venv/
+video-worker/.venv/
+
+# Temporary media & Douyin cookies
+media_tmp/
+video-worker/douyin_cookies.txt
