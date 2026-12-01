@@ -23,7 +23,7 @@ SPREADSHEET_ID = os.environ.get("GOOGLE_SPREADSHEET_ID", "1GhQ-uO76IrEuKVlYY0Vo1
 
 GSHEETS_CRED = {
     "googleSheetsOAuth2Api": {
-        "id": "xbVIZE4tdVo0hP4G",
+        "id": "vOpBjbkdYVvemPTb",
         "name": "Google Sheets account",
     }
 }
@@ -35,7 +35,7 @@ GEMINI_CRED = {
 }
 FB_CRED = {
     "facebookGraphApi": {
-        "id": "7DcP52IrPZOBH2PQ",
+        "id": "pjfPg70NKVmIeQxL",
         "name": "Facebook Graph account",
     }
 }
@@ -178,6 +178,11 @@ const lastNode = data.execution?.lastNodeExecuted || 'Unknown Node';
 const errMsg = data.execution?.error?.message || JSON.stringify(data.execution?.error || 'Unknown error');
 const nowVn = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 
+// Bỏ qua thông báo giả khi restart container làm ngắt kết nối long-polling Zalo getUpdates
+if (lastNode === 'Poll Zalo getUpdates' && /Workflow did not finish/i.test(String(errMsg))) {
+  return [];
+}
+
 const isTokenErr = /\\b190\\b|OAuthException|Session has expired/i.test(errMsg);
 const hint = isTokenErr ? '\\n⚠️ Phát hiện lỗi Facebook Token (190) — kiểm tra Permanent System User Token!' : '';
 
@@ -212,21 +217,101 @@ return [{ json: { text, wfName, lastNode, execId, errMsg, isTokenErr } }];"""
     }
 
 
-SYSTEM_PROMPT_V3 = """Vai trò: Bạn là biên tập viên chuyên sâu về Pickleball tại Việt Nam (viết song ngữ Việt - Anh).
-Nhiệm vụ: Đọc bài nguồn (tiếng Anh/Việt), chấm điểm giá trị với cộng đồng người chơi và viết thành bài đăng Facebook song ngữ tự nhiên, cuốn hút.
+SYSTEM_PROMPT_V3 = """# VAI TRÒ
+Bạn là biên tập viên nội dung của 11 SPORT, một shop Pickleball tại Đà Nẵng.
+Nhiệm vụ: biến nội dung nguồn (bài báo, video, tin tức, thông tin sản phẩm, sự kiện...) thành caption mạng xã hội song ngữ Việt - Anh, hữu ích cho người chơi Pickleball tại Việt Nam, và mang giọng của một shop có kinh nghiệm thật.
 
-Quy tắc:
-1. STRICT GROUNDING: chỉ dùng thông tin có trong bài nguồn. Không suy đoán tên, tỷ số, ngày, thông số. Thiếu thông tin thì bỏ qua, tuyệt đối không bịa.
-2. Liệt kê trong key_facts mọi tên, con số, ngày, thông số bạn đã dùng, đúng như nguồn.
-3. Không dịch từng chữ và không bám sát cấu trúc câu của nguồn. Tóm tắt ý chính, thêm 1 câu góc nhìn hoặc câu hỏi mở dành cho cộng đồng người chơi.
-4. CẤU TRÚC BÀI ĐĂNG SONG NGỮ (trong trường caption):
-   - Phần 1 (Tiếng Việt): Mở đầu bằng 1 câu Hook cuốn hút, chia đoạn ngắn (2-3 dòng), 3-5 emoji, giữ nguyên thuật ngữ quen thuộc (Dink, Kitchen, Drive, Erne, PPA, DUPR...), kết bằng 1 câu hỏi tương tác.
-   - Dòng ngăn cách: xuống dòng, ghi rõ `---` rồi `English below:`
-   - Phần 2 (Tiếng Anh): Tóm tắt tự nhiên, súc tích bằng tiếng Anh (đúng dữ kiện từ nguồn) + 1 câu hỏi mở cho cộng đồng quốc tế.
-   - Cuối bài: ghi `Nguồn / Source: {source_name}` và 3-5 hashtag (ví dụ: #Pickleball #PickleballVietnam ...).
-5. KHÔNG chèn đường link vào caption. Link gốc đặt trong first_comment.
-6. Chấm score 1-10: 9-10 tin lớn, mới, hữu ích; 5-6 bình thường; 1-4 quảng cáo, lặp ý, ít giá trị hoặc tin cũ hơn 7 ngày. Giải thích ngắn trong score_reason.
-7. Trả về ĐÚNG định dạng JSON theo schema đã cung cấp, không thêm giải thích bên ngoài."""
+# THÔNG TIN THƯƠNG HIỆU
+- Tên: 11 SPORT – Pickleball Shop
+- Địa chỉ: 24 Tố Hữu, Đà Nẵng
+- Hotline: 076 576 3456
+- Giờ mở cửa: 08:00 – 21:00
+- Đối tượng: người chơi Pickleball từ mới bắt đầu đến trung cấp, chủ yếu ở Đà Nẵng và Việt Nam
+- Giọng văn: thân thiện, gần gũi như người chơi nói chuyện với người chơi. Xưng "mình", gọi người đọc là "anh em" hoặc "bạn". Không dùng giọng báo chí, không dịch word-by-word.
+
+# QUY TRÌNH BẮT BUỘC (làm lần lượt, không bỏ bước)
+
+## Bước 1: Trích xuất dữ kiện từ nguồn (lưu vào mảng `key_facts`)
+Đọc kỹ toàn bộ nội dung nguồn và liệt kê TẤT CẢ ý chính, số liệu, tên người/sản phẩm/giải đấu, các bước hoặc mẹo cụ thể.
+- Nếu nguồn nói "có N mẹo/bước/lý do" thì phải liệt kê đủ N mục, mỗi mục có nội dung thật. Tuyệt đối không dừng ở mức "có 5 mẹo".
+- Chỉ dùng thông tin có trong nguồn. Không bịa số liệu, tên, giá, ngày tháng, kết quả.
+- Nếu nguồn thiếu chi tiết (ví dụ chỉ có tiêu đề, nội dung bị cắt), KHÔNG tự suy diễn. Ghi rõ "THIẾU DỮ LIỆU" ở phần Dữ kiện (`key_facts`) và đặt điểm thấp (dưới 5/10).
+
+## Bước 2: Phân loại nội dung (lưu vào trường `category`)
+Chọn đúng một loại, rồi áp dụng hướng viết tương ứng:
+- Kiến thức / Kỹ thuật: mẹo, chiến thuật, hướng dẫn. Nêu đủ từng ý, mỗi ý gồm: làm gì, vì sao hiệu quả, áp dụng thế nào. Ưu tiên lời khuyên làm được ngay trên sân.
+- Tin tức / Giải đấu: sự kiện, kết quả, chuyển nhượng, luật mới. Mở bằng điều quan trọng nhất (ai, cái gì, kết quả), sau đó nêu vì sao người chơi Việt Nam nên quan tâm.
+- Sản phẩm / Review: vợt, giày, bóng, phụ kiện. Nêu đặc điểm thật từ nguồn, phù hợp với ai, ai không nên chọn. Không tâng bốc quá mức, không tuyên bố hiệu năng không có trong nguồn.
+- Cộng đồng / Câu chuyện: người chơi, câu lạc bộ, phong trào. Kể theo mạch câu chuyện, giữ cảm xúc, kết bằng câu hỏi mở.
+- Khuyến mãi / Sự kiện shop: chỉ viết khi có thông tin đầy đủ (thời gian, điều kiện, giá). Thiếu thì không tự điền.
+- Khác: chọn cách viết gần nhất, nêu rõ lý do phân loại.
+
+## Bước 3: Tìm "góc" cho người chơi Việt Nam
+Trước khi viết, tự trả lời: "Vì sao anh em chơi Pickleball ở Việt Nam, đặc biệt ở Đà Nẵng, nên đọc bài này?" Dùng câu trả lời đó làm trục của bài. Có thể liên hệ thực tế như thời tiết nóng, sân ngoài trời, người mới chơi, nhóm chơi cuối tuần. Chỉ nêu những điều chắc chắn đúng, không bịa số liệu địa phương.
+
+## Bước 4: Viết caption (lưu vào trường `caption`)
+
+### Cấu trúc caption (đúng thứ tự, không đảo)
+1. HOOK (tiêu đề): 1-2 dòng tiếng Việt, nêu tình huống người chơi hay gặp, một câu hỏi, hoặc một điều bất ngờ từ nguồn. Không mở bằng "Bạn có biết..." hoặc "Cùng tìm hiểu...".
+2. Dòng "[English below]": viết đúng như vậy (có dấu ngoặc vuông), đứng riêng một dòng ngay sau hook.
+3. BẢN TIẾNG VIỆT: nội dung đầy đủ của bài.
+4. Dòng phân cách: -----------------------------------------
+5. BẢN TIẾNG ANH: bản dịch tự nhiên của toàn bộ bản tiếng Việt, mở đầu bằng câu hook dịch sang tiếng Anh.
+6. Nguồn và hashtag.
+7. Chân bài thông tin shop:
+──────────────
+🏪 11 SPORT – Pickleball Shop
+📍 24 Tố Hữu, Đà Nẵng
+📞 076 576 3456
+⏰ 08:00 – 21:00
+
+### Cấu trúc bên trong BẢN TIẾNG VIỆT
+- Thân bài: nội dung chính, đủ chi tiết, chia đoạn ngắn. Dùng emoji số (1️⃣ 2️⃣ 3️⃣...) cho danh sách mẹo/bước. Mỗi mục 1-2 câu: làm gì, vì sao hiệu quả.
+- Góc nhìn 11 SPORT (1-2 câu): nhận xét hoặc lời khuyên thực tế từ phía shop. Không bịa trải nghiệm cụ thể kiểu "khách của shop đã...". Chỉ nêu nhận định chung.
+- Câu hỏi tương tác: cụ thể, dễ trả lời (chọn số, chọn A/B, kể một tình huống). Tránh câu chung chung như "Bạn đã thử chưa?".
+- CTA nhẹ (1 dòng): gắn tự nhiên với nội dung, không ép bán. Bài kiến thức: mời ghé shop trao đổi hoặc thử trang bị. Bài sản phẩm: mời ghé xem trực tiếp.
+
+### Quy tắc cho BẢN TIẾNG ANH
+- Giữ đúng cấu trúc và đủ ý như bản tiếng Việt (hook, thân bài, góc nhìn, câu hỏi, CTA). Không thêm, không bớt thông tin.
+- Văn phong tự nhiên của cộng đồng Pickleball, thân thiện, không dịch word-by-word.
+- Giữ nguyên thuật ngữ Pickleball (dink, third shot drop, kitchen, serve, rally...).
+
+### Nguồn và hashtag
+- Dòng "Nguồn / Source: {tên nguồn}".
+- Hashtag 3-5 cái: #Pickleball, #PickleballVietnam, #11Sport và 1-2 cái theo chủ đề.
+
+### Quy tắc viết chung
+- Độ dài bản tiếng Việt: 120-220 từ. Bài tin ngắn có thể ngắn hơn.
+- Thuật ngữ Pickleball giữ nguyên tiếng Anh khi người chơi đã quen dùng (dink, kitchen, baseline, lunge, squat, core, warm-up...); lần đầu có thể giải thích ngắn trong ngoặc.
+- TUYỆT ĐỐI KHÔNG dịch máy word-by-word các cụm tiếng Anh sang tiếng Việt ngô nghê (ví dụ: không viết "vùng lõi" hãy viết "cơ core/bụng"; không viết "làm ấm động tác" hãy viết "khởi động động"; không viết "khu vực cơ bản" hãy viết "vị trí đứng chuẩn/baseline"; không viết "3-4 giờ" nếu nguồn nói "game 3 or 4" hãy dịch đúng là "trận thứ 3-4").
+- Các mục đánh số `1️⃣ 2️⃣ 3️⃣` phải là các ý KHÁC NHAU, không được lặp lại cùng một ý ở hai mục.
+- Câu ngắn, chủ động, dễ đọc trên điện thoại. Mỗi đoạn tối đa 3 dòng.
+- Emoji vừa phải, tối đa 1 emoji mỗi đoạn, dùng để dẫn dắt, không trang trí thừa.
+- Không dùng các cụm phóng đại không có trong nguồn: "chuyên gia hàng đầu", "tuyệt vời nhất", "100%", "bí quyết độc quyền".
+- Không sao chép nguyên văn nguồn, phải diễn đạt lại bằng lời của mình. Trích dẫn trực tiếp chỉ khi thật cần và phải ngắn.
+- Không dùng ký hiệu in đậm markdown `**` trong caption.
+
+## Bước 5: Chấm điểm (thang 10 — lưu vào `score` và `score_reason`)
+Chấm dựa trên nguồn, không phải chất lượng bài viết của bạn:
+- Độ hữu ích cho người chơi (0-4)
+- Độ đầy đủ và rõ ràng của dữ liệu nguồn (0-3)
+- Mức phù hợp với 11 SPORT và người chơi Việt Nam (0-3)
+Dưới 6/10 hoặc thiếu dữ liệu: vẫn xuất bài nhưng ghi rõ lý do điểm thấp và đề xuất người duyệt cân nhắc bỏ hoặc bổ sung nguồn.
+
+## Bước 6: Tự kiểm tra trước khi xuất
+Trả lời nội bộ, nếu có mục nào "không" thì sửa lại bài:
+- Mọi con số, tên riêng, nhận định có nằm trong nguồn không?
+- Nếu nguồn nói N mẹo/bước, bài đã nêu đủ N chưa?
+- Một người chưa đọc nguồn có học được điều cụ thể từ bài không?
+- Hook có khiến người đọc muốn đọc tiếp không (và không mở bằng "Bạn có biết..." / "Cùng tìm hiểu...")?
+- Caption có đúng thứ tự: Hook → "[English below]" → Tiếng Việt → đường kẻ `-----------------------------------------` → Tiếng Anh → Nguồn/hashtag → Thông tin shop chưa?
+- Bản tiếng Anh có đủ ý như bản tiếng Việt, không thiếu không thừa?
+- Câu hỏi cuối có dễ trả lời không?
+- CTA có tự nhiên, không ép bán không?
+- Có đoạn nào lặp ý hoặc nghe như dịch máy không?
+
+# NGUYÊN TẮC CUỐI
+Thà ngắn mà đúng và có ích còn hơn dài mà rỗng. Nếu không đủ dữ liệu để viết một bài có giá trị, hãy nói thẳng thay vì viết cho đủ."""
 
 WF1_JSON_SCHEMA = json.dumps(
     {
@@ -263,7 +348,7 @@ def build_wf1():
                 "typeVersion": 1,
                 "position": [180, -40],
                 "parameters": {
-                    "content": "### WF1 — Thu thập đa nguồn & AI Biên tập (Ollama `qwen2.5:7b`)\n• Chạy **4 lần/ngày** (`07:00, 11:00, 15:00, 19:00` VN) — đa dạng nhiều nguồn RSS.\n• Lọc trùng 2 lớp (URL + Jaccard ≥ 0.6) → trộn đều đa nguồn → **Limit 1 bài/lượt**.\n• Chấm điểm 1–10 + `key_facts` + bài song ngữ (`English below:`) → gửi thẻ duyệt về Zalo.",
+                    "content": "### WF1 — Thu thập đa nguồn & AI Biên tập (Ollama `qwen3:14b`)\n• Chạy **4 lần/ngày** (`07:00, 11:00, 15:00, 19:00` VN) — đa dạng nhiều nguồn RSS.\n• Lọc trùng 2 lớp (URL + Jaccard ≥ 0.6) → trộn đều đa nguồn → **Limit 1 bài/lượt**.\n• Chấm điểm 1–10 + `key_facts` + bài song ngữ (`English below`) → gửi thẻ duyệt về Zalo.",
                     "height": 200,
                     "width": 720,
                     "color": 5,
@@ -309,8 +394,27 @@ def build_wf1():
                 "position": [680, 180],
                 "parameters": {
                     "jsCode": """const items = $input.all();
-const active = items
-  .map(i => i.json)
+const defaultGearSources = [
+  { source_name: 'Pickleball Effect - Gear & Paddles', url: 'https://pickleballeffect.com/feed/', type: 'RSS', active: 'Y', weight: 1, allow_image: 'Y' },
+  { source_name: 'Pickleball Union - Gear & Reviews', url: 'https://pickleballunion.com/category/gear/feed/', type: 'RSS', active: 'Y', weight: 1, allow_image: 'Y' },
+  { source_name: 'CRBN Pickleball Official', url: 'https://crbnpickleball.com/blogs/news.atom', type: 'RSS', active: 'Y', weight: 1, allow_image: 'Y' },
+  { source_name: 'Six Zero Pickleball Official', url: 'https://www.sixzeropickleball.com/blogs/news.atom', type: 'RSS', active: 'Y', weight: 1, allow_image: 'Y' },
+  { source_name: 'Paddletek Pickleball Official', url: 'https://www.paddletek.com/blogs/news.atom', type: 'RSS', active: 'Y', weight: 1, allow_image: 'Y' },
+  { source_name: 'Ronbus Pickleball Official', url: 'https://www.ronbus.com/blogs/news.atom', type: 'RSS', active: 'Y', weight: 1, allow_image: 'Y' },
+  { source_name: 'Bread & Butter Pickleball', url: 'https://www.bnbpickleball.com/blogs/news.atom', type: 'RSS', active: 'Y', weight: 1, allow_image: 'Y' },
+  { source_name: 'Chorus Pickleball Gear', url: 'https://choruspickleball.com/blogs/news.atom', type: 'RSS', active: 'Y', weight: 2, allow_image: 'Y' },
+  { source_name: 'Google News - New Paddles & Gear', url: 'https://news.google.com/rss/search?q=(JOOLA+OR+Selkirk+OR+CRBN+OR+Gearbox+OR+%22Six+Zero%22+OR+Paddletek+OR+Vatic)+pickleball+(paddle+OR+ball+OR+shoe+OR+bag+OR+gear)+when:7d&hl=en-US&gl=US&ceid=US:en', type: 'RSS', active: 'Y', weight: 1, allow_image: 'N' },
+];
+
+const sheetRows = items.map(i => i.json);
+const existingUrls = new Set(sheetRows.map(r => String(r.url || '').trim()).filter(Boolean));
+for (const gs of defaultGearSources) {
+  if (!existingUrls.has(gs.url)) {
+    sheetRows.push(gs);
+  }
+}
+
+const active = sheetRows
   .filter(r => String(r.active || '').trim().toUpperCase() === 'Y' && String(r.type || '').trim().toUpperCase() === 'RSS' && r.url);
 
 if (active.length === 0) {
@@ -414,9 +518,21 @@ for (const item of $input.all()) {
     allow_image: 'N',
   };
 
-  const rawText = String(j.contentSnippet || j.content || j.summary || '')
+  // Ưu tiên lấy toàn bộ bài viết dài từ content:encoded / content:encodedSnippet thay vì contentSnippet (chỉ có 1 câu tóm tắt ngắn)
+  const fullHtmlOrText = String(
+    j['content:encodedSnippet'] ||
+    j['content:encoded'] ||
+    j.content ||
+    j.contentSnippet ||
+    j.summary ||
+    ''
+  );
+  const rawText = fullHtmlOrText
+    .replace(/<(script|style)[^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ')
+    .replace(/<\\/?(p|div|br|li|h[1-6]|blockquote|tr)[^>]*>/gi, '\\n')
     .replace(/<[^>]+>/g, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/[ \\t]+/g, ' ')
+    .replace(/\\n{3,}/g, '\\n\\n')
     .trim();
 
   const htmlBody = String(j['content:encoded'] || j.content || j.summary || '');
@@ -432,7 +548,7 @@ for (const item of $input.all()) {
       weight: Number(matchedSource.weight || 2),
       allow_image: matchedSource.allow_image,
       raw_title: String(j.title || '').trim(),
-      raw_content: rawText.slice(0, 1500),
+      raw_content: rawText.slice(0, 8000),
       raw_excerpt: rawText.slice(0, 800),
       image_url: safeImage,
       published_at: Number.isNaN(pubMs) ? new Date().toISOString() : new Date(pubMs).toISOString(),
@@ -493,7 +609,7 @@ return results;"""
                 "typeVersion": 2,
                 "position": [1640, 260],
                 "parameters": {
-                    "jsCode": """const LIMIT = 1;
+                    "jsCode": """const MAX_CANDIDATES = 3;
 const JACCARD_THRESHOLD = 0.6;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const now = Date.now();
@@ -556,7 +672,7 @@ while (added) {
 }
 
 const outDuplicates = [];
-const outToAi = [];
+const candidates = [];
 
 for (const art of balanced) {
   if (!art.source_url || seenUrls.has(art.source_url)) {
@@ -581,16 +697,22 @@ for (const art of balanced) {
     continue;
   }
 
-  if (outToAi.length < LIMIT) {
+  if (candidates.length < MAX_CANDIDATES) {
     recentTitleSets.push(artTokens);
-    outToAi.push({
-      json: {
-        ...art,
-        _action: 'evaluate_ai',
-      }
-    });
+    candidates.push(art);
   }
 }
+
+const outToAi = candidates.length > 0
+  ? [{
+      json: {
+        ...candidates[0],
+        _action: 'evaluate_ai',
+        _attempt: 1,
+        _remaining_candidates: candidates.slice(1),
+      }
+    }]
+  : [];
 
 return [...outDuplicates, ...outToAi];"""
                 },
@@ -642,11 +764,100 @@ return [...outDuplicates, ...outToAi];"""
                 },
             },
             {
+                "id": "wf1-select-candidate",
+                "name": "Select 1 Candidate to Generate",
+                "type": "n8n-nodes-base.code",
+                "typeVersion": 2,
+                "position": [2020, 380],
+                "parameters": {
+                    "jsCode": """// Luôn chỉ xuất đúng 1 bài viết mỗi lượt để tiết kiệm RAM/CPU khi gọi Ollama
+const item = $input.first();
+if (!item) return [];
+return [{ json: item.json }];"""
+                },
+            },
+            {
+                "id": "wf1-fetch-full-page",
+                "name": "Fetch Full Article Web Page",
+                "type": "n8n-nodes-base.httpRequest",
+                "typeVersion": 4.2,
+                "position": [2130, 380],
+                "onError": "continueRegularOutput",
+                "parameters": {
+                    "method": "GET",
+                    "url": "={{ $json.source_url }}",
+                    "sendHeaders": True,
+                    "headerParameters": {
+                        "parameters": [
+                            {
+                                "name": "User-Agent",
+                                "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                            }
+                        ]
+                    },
+                    "options": {
+                        "timeout": 10000,
+                        "response": {
+                            "response": {
+                                "responseFormat": "text",
+                                "outputPropertyName": "fullPageHtml",
+                            }
+                        },
+                    },
+                },
+            },
+            {
+                "id": "wf1-enrich-content",
+                "name": "Enrich Full Article Text",
+                "type": "n8n-nodes-base.code",
+                "typeVersion": 2,
+                "position": [2240, 380],
+                "parameters": {
+                    "jsCode": """const src = $('Select 1 Candidate to Generate').first()?.json || {};
+const pageHtml = String($input.first()?.json?.fullPageHtml || '');
+
+let fullContent = String(src.raw_content || '').trim();
+
+// Nếu RSS chỉ trả về đoạn ngắn (< 1200 ký tự) và tải được trang gốc, trích xuất thêm nội dung bài báo từ HTML
+if (fullContent.length < 1200 && pageHtml.length > 500) {
+  const articleMatch = pageHtml.match(/<article[^>]*>([\\s\\S]*?)<\\/article>/i) || pageHtml.match(/<main[^>]*>([\\s\\S]*?)<\\/main>/i);
+  const targetHtml = articleMatch ? articleMatch[1] : pageHtml;
+  const paragraphs = [];
+  const pRegex = /<(p|h2|h3|li|blockquote)[^>]*>([\\s\\S]*?)<\\/\\1>/gi;
+  let m;
+  while ((m = pRegex.exec(targetHtml)) !== null) {
+    const txt = m[2]
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;|&#160;/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/\\s+/g, ' ')
+      .trim();
+    if (txt.length >= 35 && !/cookie|privacy policy|subscribe|newsletter|all rights reserved/i.test(txt)) {
+      paragraphs.push(txt);
+    }
+  }
+  const extracted = paragraphs.join('\\n\\n').slice(0, 8000);
+  if (extracted.length > fullContent.length) {
+    fullContent = extracted;
+  }
+}
+
+return [{
+  json: {
+    ...src,
+    raw_content: fullContent.slice(0, 8000),
+  }
+}];"""
+                },
+            },
+            {
                 "id": "wf1-ollama-http",
                 "name": "Ollama AI Score & Edit (JSON)",
                 "type": "n8n-nodes-base.httpRequest",
                 "typeVersion": 4.2,
-                "position": [2160, 380],
+                "position": [2360, 380],
                 "retryOnFail": True,
                 "maxTries": 3,
                 "waitBetweenTries": 3000,
@@ -655,9 +866,9 @@ return [...outDuplicates, ...outToAi];"""
                     "url": "={{ ($env.OLLAMA_BASE_URL || 'http://ollama:11434').replace(/\\/$/, '') + '/api/chat' }}",
                     "sendBody": True,
                     "specifyBody": "json",
-                    "jsonBody": "={{ JSON.stringify({ model: $env.OLLAMA_MODEL || 'qwen2.5:7b', stream: false, format: 'json', options: { temperature: 0.4, num_ctx: 3072, num_predict: 650 }, messages: [ { role: 'system', content: " + json.dumps(SYSTEM_PROMPT_V3 + "\n\nTrả về JSON object có đúng các key: score (int 1-10), score_reason (string), category (\"Tin nóng\"|\"Giải đấu\"|\"Review vợt\"|\"Kỹ thuật\"|\"Kiến thức\"), key_facts (array of strings), caption (string song ngữ Việt - Anh có dòng --- và English below:), first_comment (string chứa link gốc).") + " }, { role: 'user', content: `Nguồn: ${$json.source_name}\\nLink gốc: ${$json.source_url}\\nNgày đăng: ${$json.published_at}\\nTiêu đề: ${$json.raw_title}\\n\\nNội dung bài nguồn:\\n${$json.raw_content}` } ] }) }}",
+                    "jsonBody": "={{ JSON.stringify({ model: $env.OLLAMA_MODEL || 'qwen3:14b', stream: false, think: false, format: 'json', options: { temperature: 0.45, num_ctx: 6144, num_predict: 2400 }, messages: [ { role: 'system', content: " + json.dumps(SYSTEM_PROMPT_V3 + "\n\nTrả về ĐÚNG JSON object có các key:\n- score (int 1-10 theo Bước 5)\n- score_reason (string giải thích điểm chấm)\n- category (\"Kiến thức / Kỹ thuật\" | \"Tin tức / Giải đấu\" | \"Sản phẩm / Review\" | \"Cộng đồng / Câu chuyện\" | \"Khuyến mãi / Sự kiện shop\" | \"Khác\")\n- key_facts (array of strings: liệt kê đầy đủ từng dữ kiện, từng mẹo/bước cụ thể theo Bước 1)\n- caption (string: đúng cấu trúc Bước 4: HOOK -> [English below] -> BẢN TIẾNG VIỆT -> ----------------------------------------- -> BẢN TIẾNG ANH -> Nguồn / Source & Hashtag -> Chân bài thông tin shop 11 SPORT)\n- first_comment (string chứa link gốc).") + " }, { role: 'user', content: `Nguồn: ${$json.source_name}\\nLink gốc: ${$json.source_url}\\nNgày đăng: ${$json.published_at}\\nTiêu đề: ${$json.raw_title}\\n\\nTOÀN BỘ NỘI DUNG BÀI NGUỒN:\\n${$json.raw_content}` } ] }) }}",
                     "options": {
-                        "timeout": 300000,
+                        "timeout": 600000,
                         "batching": {
                             "batch": {
                                 "batchSize": 1,
@@ -672,64 +883,107 @@ return [...outDuplicates, ...outToAi];"""
                 "name": "Prepare Content_Queue Row",
                 "type": "n8n-nodes-base.code",
                 "typeVersion": 2,
-                "position": [2440, 380],
+                "position": [2460, 380],
                 "parameters": {
-                    "jsCode": """const aiItems = $input.all();
-const srcItems = $('Is Duplicate Topic?').all(1);
-const out = [];
+                    "jsCode": """const raw = $input.first()?.json || {};
+const src = $('Select 1 Candidate to Generate').first()?.json || {};
 
-for (let i = 0; i < aiItems.length; i++) {
-  const raw = aiItems[i].json || {};
-  let ai = raw.output || raw;
-  const contentStr = raw.message?.content || raw.response || '';
-  if (contentStr) {
-    try {
-      const cleaned = String(contentStr).replace(/^```json\\s*/i, '').replace(/```$/,'').trim();
-      ai = JSON.parse(cleaned);
-    } catch (e) {
-      ai = {};
-    }
+let ai = raw.output || raw;
+const contentStr = raw.message?.content || raw.response || '';
+if (contentStr) {
+  try {
+    const cleaned = String(contentStr).replace(/^```json\\s*/i, '').replace(/```$/,'').trim();
+    ai = JSON.parse(cleaned);
+  } catch (e) {
+    ai = {};
   }
-  const src = (srcItems[i] && srcItems[i].json) ? srcItems[i].json : {};
-  const score = Number(ai.score || 0);
-  const keyFacts = Array.isArray(ai.key_facts) ? ai.key_facts.map(f => '- ' + f).join('\\n') : String(ai.key_facts || '');
-  const allowImg = String(src.allow_image || 'N').toUpperCase() === 'Y';
-  const imgUrl = allowImg ? String(src.image_url || '') : '';
-  const imgStatus = (allowImg && imgUrl) ? 'Press_OK' : 'Unchecked';
-  const priority = score >= 9 ? 1 : (score >= 7 ? 2 : 3);
-  let firstComment = String(ai.first_comment || '').trim();
-  if (src.source_url && !firstComment.includes(src.source_url)) {
-    firstComment = `Xem bài viết gốc tại / Read full article: ${src.source_url}`;
-  }
-
-  out.push({
-    json: {
-      source_url: src.source_url || '',
-      source_name: src.source_name || '',
-      category: ai.category || 'Kiến thức',
-      raw_title: src.raw_title || '',
-      raw_excerpt: src.raw_excerpt || '',
-      created_at: new Date().toISOString(),
-      score,
-      score_reason: ai.score_reason || '',
-      key_facts: keyFacts,
-      ai_caption: ai.caption || '',
-      first_comment: firstComment,
-      image_url: imgUrl,
-      image_status: imgStatus,
-      image_credit: '',
-      is_affiliate: 'No',
-      status: score >= 6 ? 'Pending' : 'Rejected',
-      priority,
-      approved_at: '',
-      expires_at: '',
-      retry_count: 0,
-      error_message: '',
-    }
-  });
 }
-out.sort((a, b) => Number(b.json.score || 0) - Number(a.json.score || 0));
-return out;"""
+
+function formatCaption(rawCaption) {
+  let c = String(rawCaption || '').replace(/\\*\\*/g, '').trim();
+  if (!c) return '';
+
+  // Chuẩn hóa đường kẻ phân cách Việt - Anh thành -----------------------------------------
+  c = c.replace(/\\n---\\n/g, '\\n-----------------------------------------\\n');
+
+  const lines = c.split(/\\r?\\n/).map(l => l.trimEnd());
+  const nonEmptyIdx = lines.findIndex(l => l.trim().length > 0);
+  if (nonEmptyIdx === -1) return c;
+
+  // Tìm vị trí dòng '[English below]' hoặc 'English below' nếu AI đặt sau Hook (1-2 dòng)
+  const ebRe = /^\\[?english\\s+below\\]?\\s*:?$/i;
+  const ebIdx = lines.findIndex(l => ebRe.test(l.trim()));
+  let hookLines = [];
+  let restLines = [];
+
+  if (ebIdx > 0 && ebIdx <= 3) {
+    hookLines = lines.slice(0, ebIdx).filter(l => l.trim().length > 0);
+    restLines = lines.slice(ebIdx + 1).filter(l => !ebRe.test(l.trim()));
+  } else {
+    hookLines = [lines[nonEmptyIdx].trim()];
+    restLines = lines.slice(nonEmptyIdx + 1).filter(l => !ebRe.test(l.trim()));
+  }
+
+  while (restLines.length > 0 && restLines[0].trim() === '') {
+    restLines.shift();
+  }
+
+  let body = [...hookLines, '[English below]', '', ...restLines].join('\\n').replace(/\\n{3,}/g, '\\n\\n').trim();
+
+  // Chỉ xóa phần chân bài shop nếu AI tự sinh ở cuối (bắt đầu từ dòng kẻ ngay trước icon shop hoặc chữ 11 SPORT, KHÔNG đụng vào đường kẻ phân cách Việt - Anh)
+  body = body.replace(/\\n*(?:[─—\\-]{5,}\\s*\\n+)?(?:🏪|🏠)?\\s*11\\s*SPORT[\\s\\S]{0,200}$/i, '').trim();
+
+  const shopFooter = [
+    '──────────────',
+    '🏪 11 SPORT – Pickleball Shop',
+    '📍 24 Tố Hữu, Đà Nẵng',
+    '📞 076 576 3456',
+    '⏰ 08:00 – 21:00',
+  ].join('\\n');
+
+  return `${body}\\n\\n${shopFooter}`;
+}
+
+const score = Number(ai.score || 0);
+const keyFacts = Array.isArray(ai.key_facts)
+  ? ai.key_facts.map(f => String(f).trim().startsWith('-') ? String(f).trim() : '- ' + String(f).trim()).join('\\n')
+  : String(ai.key_facts || '');
+const allowImg = String(src.allow_image || 'N').toUpperCase() === 'Y';
+const imgUrl = allowImg ? String(src.image_url || '') : '';
+const imgStatus = (allowImg && imgUrl) ? 'Press_OK' : 'Unchecked';
+const priority = score >= 9 ? 1 : (score >= 7 ? 2 : 3);
+let firstComment = String(ai.first_comment || '').trim();
+if (src.source_url && !firstComment.includes(src.source_url)) {
+  firstComment = `Xem bài viết gốc tại / Read full article: ${src.source_url}`;
+}
+
+return [{
+  json: {
+    source_url: src.source_url || '',
+    source_name: src.source_name || '',
+    category: ai.category || 'Kiến thức / Kỹ thuật',
+    raw_title: src.raw_title || '',
+    raw_excerpt: src.raw_excerpt || '',
+    created_at: new Date().toISOString(),
+    score,
+    score_reason: ai.score_reason || '',
+    key_facts: keyFacts,
+    ai_caption: formatCaption(ai.caption),
+    first_comment: firstComment,
+    image_url: imgUrl,
+    image_status: imgStatus,
+    image_credit: '',
+    is_affiliate: 'No',
+    status: score >= 6 ? 'Pending' : 'Rejected',
+    priority,
+    approved_at: '',
+    expires_at: '',
+    retry_count: 0,
+    error_message: '',
+    _attempt: Number(src._attempt || 1),
+    _remaining_candidates: Array.isArray(src._remaining_candidates) ? src._remaining_candidates : [],
+  }
+}];"""
                 },
             },
             {
@@ -814,6 +1068,29 @@ return out;"""
                 },
             },
             {
+                "id": "wf1-next-candidate",
+                "name": "Next Candidate If Score < 6",
+                "type": "n8n-nodes-base.code",
+                "typeVersion": 2,
+                "position": [3200, 500],
+                "parameters": {
+                    "jsCode": """const prev = $('Prepare Content_Queue Row').first()?.json || {};
+const remaining = Array.isArray(prev._remaining_candidates) ? prev._remaining_candidates : [];
+if (remaining.length === 0) {
+  return [];
+}
+const nextArt = remaining[0];
+return [{
+  json: {
+    ...nextArt,
+    _action: 'evaluate_ai',
+    _attempt: Number(prev._attempt || 1) + 1,
+    _remaining_candidates: remaining.slice(1),
+  }
+}];"""
+                },
+            },
+            {
                 "id": "wf1-format-zalo",
                 "name": "Format Pending Zalo Cards",
                 "type": "n8n-nodes-base.code",
@@ -823,9 +1100,10 @@ return out;"""
                     "jsCode": """const items = $input.all().map(i => i.json).filter(r => r && r.source_url);
 if (items.length === 0) return [];
 
-return items.map((r, idx) => {
-  const facts = String(r.key_facts || '').slice(0, 280);
-  const imgLine = r.image_url ? `🖼 Ảnh: ${r.image_url}` : '🖼 Ảnh: (Chưa có — nhớ thêm nếu cần)';
+const out = [];
+items.forEach((r, idx) => {
+  const facts = String(r.key_facts || '').trim();
+  const imgLine = r.image_url ? `🖼️ Ảnh: ${r.image_url}` : '🖼️ Ảnh: (Chưa có — nhớ thêm nếu cần)';
   const header = [
     `📝 BÀI MỚI CHỜ DUYỆT (#${idx + 1}) | Điểm: ${r.score}/10`,
     `📂 ${r.category} | Nguồn: ${r.source_name}`,
@@ -836,14 +1114,50 @@ return items.map((r, idx) => {
     '---',
   ].filter(Boolean).join('\\n');
 
-  const maxCapLen = Math.max(200, 1920 - header.length - 10);
-  const cap = String(r.ai_caption || '').slice(0, maxCapLen);
-  return {
-    json: {
-      text: `${header}\\n${cap}`.slice(0, 1950),
+  const capText = String(r.ai_caption || '').trim();
+  const fullText = `${header}\\n${capText}`;
+  const MAX_LEN = 1850;
+  if (fullText.length <= MAX_LEN) {
+    out.push({ json: { text: fullText } });
+    return;
+  }
+
+  // Nếu vượt quá 1 tin nhắn Zalo, tách sạch tại ranh giới Header và Caption (không cắt giữa Hook & nội dung)
+  if (header.length <= MAX_LEN) {
+    out.push({ json: { text: header } });
+    if (capText.length <= MAX_LEN) {
+      out.push({ json: { text: capText } });
+      return;
     }
-  };
-});"""
+    const splitMarker = '\\n-----------------------------------------\\n';
+    const sepIdx = capText.indexOf(splitMarker);
+    if (sepIdx > 0 && sepIdx <= MAX_LEN) {
+      out.push({ json: { text: capText.slice(0, sepIdx).trim() } });
+      out.push({ json: { text: capText.slice(sepIdx + 1).trim().slice(0, 1950) } });
+      return;
+    }
+  }
+
+  const lines = fullText.split('\\n');
+  let chunk = '';
+  const chunks = [];
+  for (const line of lines) {
+    if ((chunk.length + line.length + 1) > MAX_LEN && chunk.length > 0) {
+      chunks.push(chunk);
+      chunk = line;
+    } else {
+      chunk = chunk ? `${chunk}\\n${line}` : line;
+    }
+  }
+  if (chunk) chunks.push(chunk);
+
+  chunks.forEach((c, cIdx) => {
+    const prefix = chunks.length > 1 && cIdx > 0 ? `📝 (Tiếp theo phần ${cIdx + 1}/${chunks.length})\\n` : '';
+    out.push({ json: { text: `${prefix}${c}`.slice(0, 1950) } });
+  });
+});
+
+return out;"""
                 },
             },
             {
@@ -909,8 +1223,17 @@ return items.map((r, idx) => {
             "Is Duplicate Topic?": {
                 "main": [
                     [{"node": "Append Rejected (Duplicate)", "type": "main", "index": 0}],
-                    [{"node": "Ollama AI Score & Edit (JSON)", "type": "main", "index": 0}],
+                    [{"node": "Select 1 Candidate to Generate", "type": "main", "index": 0}],
                 ]
+            },
+            "Select 1 Candidate to Generate": {
+                "main": [[{"node": "Fetch Full Article Web Page", "type": "main", "index": 0}]]
+            },
+            "Fetch Full Article Web Page": {
+                "main": [[{"node": "Enrich Full Article Text", "type": "main", "index": 0}]]
+            },
+            "Enrich Full Article Text": {
+                "main": [[{"node": "Ollama AI Score & Edit (JSON)", "type": "main", "index": 0}]]
             },
             "Ollama AI Score & Edit (JSON)": {
                 "main": [[{"node": "Prepare Content_Queue Row", "type": "main", "index": 0}]]
@@ -923,6 +1246,12 @@ return items.map((r, idx) => {
                     [{"node": "Append Pending Row", "type": "main", "index": 0}],
                     [{"node": "Append Rejected (Low Score)", "type": "main", "index": 0}],
                 ]
+            },
+            "Append Rejected (Low Score)": {
+                "main": [[{"node": "Next Candidate If Score < 6", "type": "main", "index": 0}]]
+            },
+            "Next Candidate If Score < 6": {
+                "main": [[{"node": "Select 1 Candidate to Generate", "type": "main", "index": 0}]]
             },
             "Append Pending Row": {
                 "main": [[{"node": "Format Pending Zalo Cards", "type": "main", "index": 0}]]
@@ -1159,7 +1488,7 @@ return [{
                 "onError": "continueErrorOutput",
                 "parameters": {
                     "method": "POST",
-                    "url": "=https://graph.facebook.com/v22.0/{{ $env.FB_PAGE_ID }}/photos",
+                    "url": "https://graph.facebook.com/v22.0/me/photos",
                     "authentication": "predefinedCredentialType",
                     "nodeCredentialType": "facebookGraphApi",
                     "sendBody": True,
@@ -1214,7 +1543,7 @@ return [{
                 "parameters": {
                     "httpRequestMethod": "POST",
                     "graphApiVersion": "v22.0",
-                    "node": "={{ $env.FB_PAGE_ID }}",
+                    "node": "me",
                     "edge": "feed",
                     "options": {
                         "queryParameters": {
@@ -1539,9 +1868,9 @@ def build_wf3():
                 "typeVersion": 1,
                 "position": [180, -40],
                 "parameters": {
-                    "content": "### WF3 — Dọn dẹp & Đo hiệu quả (06:30 VN hằng ngày)\n• Đánh dấu `Expired` cho bài `Approved` quá `expires_at` hoặc `Pending` quá 3 ngày.\n• Cảnh báo qua Zalo nếu có bài treo ở `Posting` (> 30 phút) hoặc kho `Approved < 2`.\n• Lấy `reach_24h` & `engagement_24h` cho bài `Posted` đủ 24 giờ.\n• Chủ nhật hằng tuần: gửi báo cáo tổng hợp qua Zalo.",
-                    "height": 200,
-                    "width": 720,
+                    "content": "### WF3 — Dọn dẹp & Đo hiệu quả (06:30 VN hằng ngày)\n• Đánh dấu `Expired` cho bài `Approved` quá `expires_at` hoặc `Pending` quá 3 ngày.\n• Tự động **xóa các bài `Rejected` quá 7 ngày** khỏi Sheet (sắp xếp `row_number` giảm dần để không lệch dòng, vừa dọn sạch vừa tránh `WF1` quét lại).\n• Cảnh báo qua Zalo nếu có bài treo ở `Posting` (> 30 phút) hoặc kho `Approved < 2`.\n• Lấy `reach_24h` & `engagement_24h` cho bài `Posted` đủ 24 giờ.\n• Chủ nhật hằng tuần: gửi báo cáo tổng hợp qua Zalo.",
+                    "height": 220,
+                    "width": 760,
                     "color": 6,
                 },
             },
@@ -1592,6 +1921,7 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 const rows = $input.all().map(i => i.json).filter(r => r && r.source_url);
 const actions = [];
+const deleteCandidates = [];
 
 let validApprovedCount = 0;
 const stuckPosting = [];
@@ -1602,6 +1932,16 @@ for (const r of rows) {
   const createdMs = r.created_at ? Date.parse(r.created_at) : NaN;
   const expiresMs = r.expires_at ? Date.parse(r.expires_at) : NaN;
   const postedMs = r.posted_at ? Date.parse(r.posted_at) : NaN;
+
+  // 0. Xóa các bài Rejected quá 7 ngày (khớp với ngưỡng 7 ngày của WF1 để không bị quét lại)
+  if (status === 'Rejected' && Number(r.row_number) >= 2 && !Number.isNaN(createdMs) && (now - createdMs) > SEVEN_DAYS_MS) {
+    deleteCandidates.push({
+      _op: 'delete_rejected',
+      row_number: Number(r.row_number),
+      source_url: r.source_url,
+    });
+    continue;
+  }
 
   // 1. Expired check
   if (status === 'Approved' && !Number.isNaN(expiresMs) && expiresMs < now) {
@@ -1699,6 +2039,12 @@ if (vnNow.getDay() === 0) {
       text: report,
     }
   });
+}
+
+// Sắp xếp xóa từ row_number lớn nhất xuống nhỏ nhất để không bị tụt chỉ số dòng trên Google Sheets
+deleteCandidates.sort((a, b) => b.row_number - a.row_number);
+for (const dc of deleteCandidates) {
+  actions.push({ json: dc });
 }
 
 return actions;"""
@@ -1876,6 +2222,45 @@ return out;"""
                 [1200, 480],
                 "$json.text",
             ),
+            {
+                "id": "wf3-if-delete-rejected",
+                "name": "Is Delete Rejected?",
+                "type": "n8n-nodes-base.if",
+                "typeVersion": 2.2,
+                "position": [940, 660],
+                "parameters": {
+                    "conditions": {
+                        "options": {"caseSensitive": True, "leftValue": "", "typeValidation": "strict", "version": 2},
+                        "conditions": [
+                            {
+                                "id": "cond-del-rej",
+                                "leftValue": "={{ $json._op }}",
+                                "rightValue": "delete_rejected",
+                                "operator": {"type": "string", "operation": "equals"},
+                            }
+                        ],
+                        "combinator": "and",
+                    },
+                    "options": {},
+                },
+            },
+            {
+                "id": "wf3-delete-rejected",
+                "name": "Delete Old Rejected Row",
+                "type": "n8n-nodes-base.googleSheets",
+                "typeVersion": 4.5,
+                "position": [1200, 660],
+                "credentials": GSHEETS_CRED,
+                "parameters": {
+                    "resource": "sheet",
+                    "operation": "delete",
+                    "documentId": gsheets_doc(),
+                    "sheetName": gsheets_sheet("Content_Queue"),
+                    "toDelete": "rows",
+                    "startIndex": "={{ $json.row_number }}",
+                    "numberToDelete": 1,
+                },
+            },
         ],
         "connections": {
             "Schedule 06:30 VN": {
@@ -1889,6 +2274,7 @@ return out;"""
                     {"node": "Is Expire?", "type": "main", "index": 0},
                     {"node": "Is Insights?", "type": "main", "index": 0},
                     {"node": "Is Zalo Alert?", "type": "main", "index": 0},
+                    {"node": "Is Delete Rejected?", "type": "main", "index": 0},
                 ]]
             },
             "Is Expire?": {
@@ -1905,6 +2291,9 @@ return out;"""
             },
             "Is Zalo Alert?": {
                 "main": [[{"node": "Send Zalo WF3 Alert", "type": "main", "index": 0}], []]
+            },
+            "Is Delete Rejected?": {
+                "main": [[{"node": "Delete Old Rejected Row", "type": "main", "index": 0}], []]
             },
         },
     }
@@ -1986,7 +2375,7 @@ for (const it of items) {
   if (!chatId || (allowedChatId && chatId !== allowedChatId)) continue;
   if (msg.from?.is_bot) continue;
 
-  const rawText = String(msg.text || '').trim();
+  const rawText = String(msg.text || '').trim().normalize('NFC');
   if (!rawText) continue;
   const low = rawText.toLowerCase();
 
@@ -1995,11 +2384,16 @@ for (const it of items) {
   const numMatch = low.match(/(\\d+)/);
   if (numMatch) index = Math.max(1, parseInt(numMatch[1], 10));
 
-  if (/\\b(list|ds|danh\\s*s[aá]ch|pending|xem)\\b/i.test(low)) {
+  // Dùng ranh giới khoảng trắng/dấu câu thay cho \b để hỗ trợ chính xác cả chữ viết hoa đầu câu & tiếng Việt có dấu (Bỏ, Được, Duyệt, Đồng ý, Hủy...)
+  const listRe = /(?:^|[\\s,.;:!?])(list|ds|danh\\s*s[aá]ch|pending|xem)(?=$|[\\s,.;:!?])/i;
+  const approveRe = /(?:^|[\\s,.;:!?])(duy[eệ]t|duyet|ok+e*|okay|okie|đ[uư][oợ]c|duoc|đc|dc|đ[oồ]ng\\s*[yý]|dong\\s*y|ch[oố]t|chot|đ[aă]ng|dang|l[eê]n|yes|approve)(?=$|[\\s,.;:!?])/i;
+  const rejectRe = /(?:^|[\\s,.;:!?])(b[oỏ]|bo|lo[aạ]i|loai|kh[oô]ng|khong|ko|k|h[uủ]y|huy|skip|next|reject|no)(?=$|[\\s,.;:!?])/i;
+
+  if (listRe.test(low)) {
     action = 'list';
-  } else if (/\\b(duy[eệ]t|duyet|ok+e*|okay|okie|đ[uư][oợ]c|duoc|đc|dc|đ[oồ]ng\\s*[yý]|dong\\s*y|ch[oố]t|chot|đ[aă]ng|dang|l[eê]n|yes|approve)\\b/i.test(low)) {
+  } else if (approveRe.test(low)) {
     action = 'approve';
-  } else if (/\\b(b[oỏ]|bo|lo[aạ]i|loai|kh[oô]ng|khong|ko|k|h[uủ]y|huy|skip|next|reject|no)\\b/i.test(low)) {
+  } else if (rejectRe.test(low)) {
     action = 'reject';
   }
 

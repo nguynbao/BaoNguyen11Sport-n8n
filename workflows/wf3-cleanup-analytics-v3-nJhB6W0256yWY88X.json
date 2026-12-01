@@ -13,9 +13,9 @@
         -40
       ],
       "parameters": {
-        "content": "### WF3 — Dọn dẹp & Đo hiệu quả (06:30 VN hằng ngày)\n• Đánh dấu `Expired` cho bài `Approved` quá `expires_at` hoặc `Pending` quá 3 ngày.\n• Cảnh báo qua Zalo nếu có bài treo ở `Posting` (> 30 phút) hoặc kho `Approved < 2`.\n• Lấy `reach_24h` & `engagement_24h` cho bài `Posted` đủ 24 giờ.\n• Chủ nhật hằng tuần: gửi báo cáo tổng hợp qua Zalo.",
-        "height": 200,
-        "width": 720,
+        "content": "### WF3 — Dọn dẹp & Đo hiệu quả (06:30 VN hằng ngày)\n• Đánh dấu `Expired` cho bài `Approved` quá `expires_at` hoặc `Pending` quá 3 ngày.\n• Tự động **xóa các bài `Rejected` quá 7 ngày** khỏi Sheet (sắp xếp `row_number` giảm dần để không lệch dòng, vừa dọn sạch vừa tránh `WF1` quét lại).\n• Cảnh báo qua Zalo nếu có bài treo ở `Posting` (> 30 phút) hoặc kho `Approved < 2`.\n• Lấy `reach_24h` & `engagement_24h` cho bài `Posted` đủ 24 giờ.\n• Chủ nhật hằng tuần: gửi báo cáo tổng hợp qua Zalo.",
+        "height": 220,
+        "width": 760,
         "color": 6
       }
     },
@@ -44,11 +44,17 @@
       "name": "Read Content_Queue (WF3)",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
-      "alwaysOutputData": true,
       "position": [
         440,
         280
       ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
       "parameters": {
         "resource": "sheet",
         "operation": "read",
@@ -63,12 +69,6 @@
           "mode": "name"
         },
         "options": {}
-      },
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
-          "name": "Google Sheets account"
-        }
       }
     },
     {
@@ -81,7 +81,7 @@
         280
       ],
       "parameters": {
-        "jsCode": "const now = Date.now();\nconst THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;\nconst ONE_DAY_MS = 24 * 60 * 60 * 1000;\nconst SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;\n\nconst rows = $input.all().map(i => i.json).filter(r => r && r.source_url);\nconst actions = [];\n\nlet validApprovedCount = 0;\nconst stuckPosting = [];\nlet insightsCount = 0;\n\nfor (const r of rows) {\n  const status = String(r.status || '').trim();\n  const createdMs = r.created_at ? Date.parse(r.created_at) : NaN;\n  const expiresMs = r.expires_at ? Date.parse(r.expires_at) : NaN;\n  const postedMs = r.posted_at ? Date.parse(r.posted_at) : NaN;\n\n  // 1. Expired check\n  if (status === 'Approved' && !Number.isNaN(expiresMs) && expiresMs < now) {\n    actions.push({ json: { _op: 'expire', source_url: r.source_url } });\n    continue;\n  }\n  if (status === 'Pending' && !Number.isNaN(createdMs) && (now - createdMs) > THREE_DAYS_MS) {\n    actions.push({ json: { _op: 'expire', source_url: r.source_url } });\n    continue;\n  }\n\n  if (status === 'Approved') {\n    validApprovedCount++;\n  }\n\n  // 2. Stuck in Posting (WF2 runs at 11:30 & 19:30, so any Posting at 06:30 is stuck > 30m)\n  if (status === 'Posting') {\n    stuckPosting.push(`${r.raw_title || r.source_url}`);\n  }\n\n  // 3. 24h Insights candidate\n  const reachEmpty = r.reach_24h === '' || r.reach_24h === undefined || r.reach_24h === null;\n  if (status === 'Posted' && r.fb_post_id && reachEmpty && !Number.isNaN(postedMs) && (now - postedMs) >= ONE_DAY_MS && insightsCount < 10) {\n    insightsCount++;\n    actions.push({\n      json: {\n        _op: 'insights',\n        source_url: r.source_url,\n        fb_post_id: String(r.fb_post_id).trim(),\n      }\n    });\n  }\n}\n\n// 4. Daily alert (stuck Posting or low Approved stock)\nconst alertLines = [];\nif (stuckPosting.length > 0) {\n  alertLines.push(`🚨 CẢNH BÁO BÀI TREO Ở POSTING (${stuckPosting.length}):`);\n  stuckPosting.slice(0, 5).forEach(t => alertLines.push(`• ${t}`));\n  alertLines.push('👉 Hãy mở Fanpage kiểm tra bài đã lên chưa rồi cập nhật tay trên Sheet (KHÔNG tự động đăng lại).');\n}\nif (validApprovedCount < 2) {\n  alertLines.push(`⚠️ Kho bài Approved còn ít (${validApprovedCount} bài). Vui lòng vào Google Sheet duyệt thêm bài!`);\n}\nif (alertLines.length > 0) {\n  actions.push({\n    json: {\n      _op: 'zalo_alert',\n      text: alertLines.join('\\n'),\n    }\n  });\n}\n\n// 5. Weekly report on Sunday (Asia/Ho_Chi_Minh)\nconst vnNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));\nif (vnNow.getDay() === 0) {\n  const weekRows = rows.filter(r => {\n    const ms = Date.parse(r.posted_at || r.created_at || '');\n    return !Number.isNaN(ms) && (now - ms) <= SEVEN_DAYS_MS;\n  });\n  const posted = weekRows.filter(r => r.status === 'Posted');\n  const rejected = weekRows.filter(r => r.status === 'Rejected');\n  const errors = weekRows.filter(r => r.status === 'Error');\n  const aiEvaluated = weekRows.filter(r => Number(r.score || 0) > 0).length;\n\n  const byCat = {};\n  for (const p of posted) {\n    const cat = p.category || 'Khác';\n    const reach = Number(p.reach_24h || 0);\n    if (!byCat[cat]) byCat[cat] = { count: 0, reachSum: 0, reachCnt: 0 };\n    byCat[cat].count++;\n    if (reach > 0) {\n      byCat[cat].reachSum += reach;\n      byCat[cat].reachCnt++;\n    }\n  }\n\n  const catLines = Object.entries(byCat).map(([cat, s]) => {\n    const avg = s.reachCnt > 0 ? Math.round(s.reachSum / s.reachCnt) : 'N/A';\n    return `  - ${cat}: ${s.count} bài (Reach TB: ${avg})`;\n  });\n\n  const report = [\n    '📊 BÁO CÁO TUẦN PICKLEBALL (WF3)',\n    `• Đã đăng: ${posted.length} bài`,\n    `• Bị loại (Rejected): ${rejected.length} bài`,\n    `• Lỗi (Error): ${errors.length} bài`,\n    `• Số bài qua Gemini AI: ${aiEvaluated} bài`,\n    catLines.length ? '• Theo nhóm nội dung:\\n' + catLines.join('\\n') : '',\n  ].filter(Boolean).join('\\n');\n\n  actions.push({\n    json: {\n      _op: 'zalo_alert',\n      text: report,\n    }\n  });\n}\n\nreturn actions;"
+        "jsCode": "const now = Date.now();\nconst THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;\nconst ONE_DAY_MS = 24 * 60 * 60 * 1000;\nconst SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;\n\nconst rows = $input.all().map(i => i.json).filter(r => r && r.source_url);\nconst actions = [];\nconst deleteCandidates = [];\n\nlet validApprovedCount = 0;\nconst stuckPosting = [];\nlet insightsCount = 0;\n\nfor (const r of rows) {\n  const status = String(r.status || '').trim();\n  const createdMs = r.created_at ? Date.parse(r.created_at) : NaN;\n  const expiresMs = r.expires_at ? Date.parse(r.expires_at) : NaN;\n  const postedMs = r.posted_at ? Date.parse(r.posted_at) : NaN;\n\n  // 0. Xóa các bài Rejected quá 7 ngày (khớp với ngưỡng 7 ngày của WF1 để không bị quét lại)\n  if (status === 'Rejected' && Number(r.row_number) >= 2 && !Number.isNaN(createdMs) && (now - createdMs) > SEVEN_DAYS_MS) {\n    deleteCandidates.push({\n      _op: 'delete_rejected',\n      row_number: Number(r.row_number),\n      source_url: r.source_url,\n    });\n    continue;\n  }\n\n  // 1. Expired check\n  if (status === 'Approved' && !Number.isNaN(expiresMs) && expiresMs < now) {\n    actions.push({ json: { _op: 'expire', source_url: r.source_url } });\n    continue;\n  }\n  if (status === 'Pending' && !Number.isNaN(createdMs) && (now - createdMs) > THREE_DAYS_MS) {\n    actions.push({ json: { _op: 'expire', source_url: r.source_url } });\n    continue;\n  }\n\n  if (status === 'Approved') {\n    validApprovedCount++;\n  }\n\n  // 2. Stuck in Posting (WF2 runs at 11:30 & 19:30, so any Posting at 06:30 is stuck > 30m)\n  if (status === 'Posting') {\n    stuckPosting.push(`${r.raw_title || r.source_url}`);\n  }\n\n  // 3. 24h Insights candidate\n  const reachEmpty = r.reach_24h === '' || r.reach_24h === undefined || r.reach_24h === null;\n  if (status === 'Posted' && r.fb_post_id && reachEmpty && !Number.isNaN(postedMs) && (now - postedMs) >= ONE_DAY_MS && insightsCount < 10) {\n    insightsCount++;\n    actions.push({\n      json: {\n        _op: 'insights',\n        source_url: r.source_url,\n        fb_post_id: String(r.fb_post_id).trim(),\n      }\n    });\n  }\n}\n\n// 4. Daily alert (stuck Posting or low Approved stock)\nconst alertLines = [];\nif (stuckPosting.length > 0) {\n  alertLines.push(`🚨 CẢNH BÁO BÀI TREO Ở POSTING (${stuckPosting.length}):`);\n  stuckPosting.slice(0, 5).forEach(t => alertLines.push(`• ${t}`));\n  alertLines.push('👉 Hãy mở Fanpage kiểm tra bài đã lên chưa rồi cập nhật tay trên Sheet (KHÔNG tự động đăng lại).');\n}\nif (validApprovedCount < 2) {\n  alertLines.push(`⚠️ Kho bài Approved còn ít (${validApprovedCount} bài). Vui lòng vào Google Sheet duyệt thêm bài!`);\n}\nif (alertLines.length > 0) {\n  actions.push({\n    json: {\n      _op: 'zalo_alert',\n      text: alertLines.join('\\n'),\n    }\n  });\n}\n\n// 5. Weekly report on Sunday (Asia/Ho_Chi_Minh)\nconst vnNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));\nif (vnNow.getDay() === 0) {\n  const weekRows = rows.filter(r => {\n    const ms = Date.parse(r.posted_at || r.created_at || '');\n    return !Number.isNaN(ms) && (now - ms) <= SEVEN_DAYS_MS;\n  });\n  const posted = weekRows.filter(r => r.status === 'Posted');\n  const rejected = weekRows.filter(r => r.status === 'Rejected');\n  const errors = weekRows.filter(r => r.status === 'Error');\n  const aiEvaluated = weekRows.filter(r => Number(r.score || 0) > 0).length;\n\n  const byCat = {};\n  for (const p of posted) {\n    const cat = p.category || 'Khác';\n    const reach = Number(p.reach_24h || 0);\n    if (!byCat[cat]) byCat[cat] = { count: 0, reachSum: 0, reachCnt: 0 };\n    byCat[cat].count++;\n    if (reach > 0) {\n      byCat[cat].reachSum += reach;\n      byCat[cat].reachCnt++;\n    }\n  }\n\n  const catLines = Object.entries(byCat).map(([cat, s]) => {\n    const avg = s.reachCnt > 0 ? Math.round(s.reachSum / s.reachCnt) : 'N/A';\n    return `  - ${cat}: ${s.count} bài (Reach TB: ${avg})`;\n  });\n\n  const report = [\n    '📊 BÁO CÁO TUẦN PICKLEBALL (WF3)',\n    `• Đã đăng: ${posted.length} bài`,\n    `• Bị loại (Rejected): ${rejected.length} bài`,\n    `• Lỗi (Error): ${errors.length} bài`,\n    `• Số bài qua Gemini AI: ${aiEvaluated} bài`,\n    catLines.length ? '• Theo nhóm nội dung:\\n' + catLines.join('\\n') : '',\n  ].filter(Boolean).join('\\n');\n\n  actions.push({\n    json: {\n      _op: 'zalo_alert',\n      text: report,\n    }\n  });\n}\n\n// Sắp xếp xóa từ row_number lớn nhất xuống nhỏ nhất để không bị tụt chỉ số dòng trên Google Sheets\ndeleteCandidates.sort((a, b) => b.row_number - a.row_number);\nfor (const dc of deleteCandidates) {\n  actions.push({ json: dc });\n}\n\nreturn actions;"
       }
     },
     {
@@ -126,6 +126,12 @@
         1200,
         60
       ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
       "parameters": {
         "resource": "sheet",
         "operation": "update",
@@ -172,12 +178,6 @@
           ]
         },
         "options": {}
-      },
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
-          "name": "Google Sheets account"
-        }
       }
     },
     {
@@ -218,11 +218,17 @@
       "name": "Fetch FB Post Metrics",
       "type": "n8n-nodes-base.facebookGraphApi",
       "typeVersion": 1,
-      "onError": "continueErrorOutput",
       "position": [
         1200,
         260
       ],
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "pjfPg70NKVmIeQxL",
+          "name": "Facebook Graph account"
+        }
+      },
+      "onError": "continueErrorOutput",
       "parameters": {
         "httpRequestMethod": "GET",
         "graphApiVersion": "v22.0",
@@ -237,12 +243,6 @@
               }
             ]
           }
-        }
-      },
-      "credentials": {
-        "facebookGraphApi": {
-          "id": "7DcP52IrPZOBH2PQ",
-          "name": "Facebook Graph account"
         }
       }
     },
@@ -268,6 +268,12 @@
         1680,
         240
       ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
       "parameters": {
         "resource": "sheet",
         "operation": "update",
@@ -324,12 +330,6 @@
           ]
         },
         "options": {}
-      },
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
-          "name": "Google Sheets account"
-        }
       }
     },
     {
@@ -368,16 +368,16 @@
     {
       "id": "wf3-zalo",
       "name": "Send Zalo WF3 Alert",
-      "disabled": false,
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 3000,
       "position": [
         1200,
         480
       ],
+      "disabled": false,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
       "parameters": {
         "method": "POST",
         "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
@@ -385,6 +385,72 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ($json.text).slice(0, 1950) }) }}",
         "options": {}
+      }
+    },
+    {
+      "id": "wf3-if-delete-rejected",
+      "name": "Is Delete Rejected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        940,
+        660
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-del-rej",
+              "leftValue": "={{ $json._op }}",
+              "rightValue": "delete_rejected",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf3-delete-rejected",
+      "name": "Delete Old Rejected Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1200,
+        660
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "delete",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "toDelete": "rows",
+        "startIndex": "={{ $json.row_number }}",
+        "numberToDelete": 1
       }
     }
   ],
@@ -426,6 +492,11 @@
           },
           {
             "node": "Is Zalo Alert?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is Delete Rejected?",
             "type": "main",
             "index": 0
           }
@@ -484,6 +555,18 @@
         [
           {
             "node": "Send Zalo WF3 Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Is Delete Rejected?": {
+      "main": [
+        [
+          {
+            "node": "Delete Old Rejected Row",
             "type": "main",
             "index": 0
           }

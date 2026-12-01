@@ -7,6 +7,13 @@ services:
       - "11434:11434"
     volumes:
       - ollama_data:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
     healthcheck:
       test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
       interval: 10s
@@ -22,7 +29,7 @@ services:
         condition: service_healthy
     environment:
       - OLLAMA_HOST=http://ollama:11434
-      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen2.5:7b}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen3:14b}
     entrypoint: ["/bin/sh", "-c", "ollama pull \"$OLLAMA_MODEL\""]
     restart: "no"
 
@@ -41,9 +48,12 @@ services:
       - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
       - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://ollama:11434}
-      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen2.5:7b}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen3:14b}
+      - GOOGLE_SPREADSHEET_ID=${GOOGLE_SPREADSHEET_ID:-}
       - ZALO_BOT_TOKEN=${ZALO_BOT_TOKEN:-}
       - ZALO_CHAT_ID=${ZALO_CHAT_ID:-}
+      - ZALO_LUNCH_BOT_TOKEN=${ZALO_LUNCH_BOT_TOKEN:-}
+      - ZALO_LUNCH_GROUP_ID=${ZALO_LUNCH_GROUP_ID:-}
       - FB_PAGE_ID=${FB_PAGE_ID:-}
     volumes:
       - n8n_data:/home/node/.n8n

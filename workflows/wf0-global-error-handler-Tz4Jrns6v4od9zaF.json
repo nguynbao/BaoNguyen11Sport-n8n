@@ -40,22 +40,22 @@
         280
       ],
       "parameters": {
-        "jsCode": "const data = $input.first().json;\nconst wfName = data.workflow?.name || 'Unknown Workflow';\nconst execId = data.execution?.id || 'N/A';\nconst execUrl = data.execution?.url || '';\nconst lastNode = data.execution?.lastNodeExecuted || 'Unknown Node';\nconst errMsg = data.execution?.error?.message || JSON.stringify(data.execution?.error || 'Unknown error');\nconst nowVn = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });\n\nconst isTokenErr = /\\b190\\b|OAuthException|Session has expired/i.test(errMsg);\nconst hint = isTokenErr ? '\\n⚠️ Phát hiện lỗi Facebook Token (190) — kiểm tra Permanent System User Token!' : '';\n\nconst text = [\n  '🚨 LỖI WORKFLOW N8N',\n  `• Workflow: ${wfName}`,\n  `• Node lỗi: ${lastNode}`,\n  `• Execution ID: ${execId}`,\n  `• Thời gian (VN): ${nowVn}`,\n  `• Chi tiết: ${String(errMsg).slice(0, 600)}`,\n  execUrl ? `• Link: ${execUrl}` : '',\n].filter(Boolean).join('\\n') + hint;\n\nreturn [{ json: { text, wfName, lastNode, execId, errMsg, isTokenErr } }];"
+        "jsCode": "const data = $input.first().json;\nconst wfName = data.workflow?.name || 'Unknown Workflow';\nconst execId = data.execution?.id || 'N/A';\nconst execUrl = data.execution?.url || '';\nconst lastNode = data.execution?.lastNodeExecuted || 'Unknown Node';\nconst errMsg = data.execution?.error?.message || JSON.stringify(data.execution?.error || 'Unknown error');\nconst nowVn = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });\n\n// Bỏ qua thông báo giả khi restart container làm ngắt kết nối long-polling Zalo getUpdates\nif (lastNode === 'Poll Zalo getUpdates' && /Workflow did not finish/i.test(String(errMsg))) {\n  return [];\n}\n\nconst isTokenErr = /\\b190\\b|OAuthException|Session has expired/i.test(errMsg);\nconst hint = isTokenErr ? '\\n⚠️ Phát hiện lỗi Facebook Token (190) — kiểm tra Permanent System User Token!' : '';\n\nconst text = [\n  '🚨 LỖI WORKFLOW N8N',\n  `• Workflow: ${wfName}`,\n  `• Node lỗi: ${lastNode}`,\n  `• Execution ID: ${execId}`,\n  `• Thời gian (VN): ${nowVn}`,\n  `• Chi tiết: ${String(errMsg).slice(0, 600)}`,\n  execUrl ? `• Link: ${execUrl}` : '',\n].filter(Boolean).join('\\n') + hint;\n\nreturn [{ json: { text, wfName, lastNode, execId, errMsg, isTokenErr } }];"
       }
     },
     {
       "id": "wf0-zalo",
       "name": "Send Zalo Error Alert",
-      "disabled": false,
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 3000,
       "position": [
         760,
         280
       ],
+      "disabled": false,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
       "parameters": {
         "method": "POST",
         "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",

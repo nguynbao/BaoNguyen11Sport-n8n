@@ -44,11 +44,17 @@
       "name": "Get Approved Rows",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
-      "alwaysOutputData": true,
       "position": [
         440,
         280
       ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
       "parameters": {
         "resource": "sheet",
         "operation": "read",
@@ -71,12 +77,6 @@
           ]
         },
         "options": {}
-      },
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
-          "name": "Google Sheets account"
-        }
       }
     },
     {
@@ -128,16 +128,16 @@
     {
       "id": "wf2-notify-empty",
       "name": "Notify Empty Queue (Zalo)",
-      "disabled": false,
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 3000,
       "position": [
         1160,
         460
       ],
+      "disabled": false,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
       "parameters": {
         "method": "POST",
         "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
@@ -152,11 +152,17 @@
       "name": "Lock Row (Status = Posting)",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
-      "onError": "continueErrorOutput",
       "position": [
         1160,
         220
       ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueErrorOutput",
       "parameters": {
         "resource": "sheet",
         "operation": "update",
@@ -213,12 +219,6 @@
           ]
         },
         "options": {}
-      },
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
-          "name": "Google Sheets account"
-        }
       }
     },
     {
@@ -268,14 +268,14 @@
       "name": "Download Image Binary",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 3000,
-      "onError": "continueErrorOutput",
       "position": [
         1660,
         120
       ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
       "parameters": {
         "method": "GET",
         "url": "={{ $('Select Top 1 Valid Article').item.json.image_url }}",
@@ -303,14 +303,20 @@
       "name": "Publish Photo (/photos)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "onError": "continueErrorOutput",
       "position": [
         1920,
         80
       ],
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "pjfPg70NKVmIeQxL",
+          "name": "Facebook Graph account"
+        }
+      },
+      "onError": "continueErrorOutput",
       "parameters": {
         "method": "POST",
-        "url": "=https://graph.facebook.com/v22.0/{{ $env.FB_PAGE_ID }}/photos",
+        "url": "https://graph.facebook.com/v22.0/me/photos",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "facebookGraphApi",
         "sendBody": true,
@@ -330,12 +336,6 @@
           ]
         },
         "options": {}
-      },
-      "credentials": {
-        "facebookGraphApi": {
-          "id": "7DcP52IrPZOBH2PQ",
-          "name": "Facebook Graph account"
-        }
       }
     },
     {
@@ -376,15 +376,21 @@
       "name": "Publish Text Only (/feed)",
       "type": "n8n-nodes-base.facebookGraphApi",
       "typeVersion": 1,
-      "onError": "continueErrorOutput",
       "position": [
         2160,
         280
       ],
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "pjfPg70NKVmIeQxL",
+          "name": "Facebook Graph account"
+        }
+      },
+      "onError": "continueErrorOutput",
       "parameters": {
         "httpRequestMethod": "POST",
         "graphApiVersion": "v22.0",
-        "node": "={{ $env.FB_PAGE_ID }}",
+        "node": "me",
         "edge": "feed",
         "options": {
           "queryParameters": {
@@ -395,12 +401,6 @@
               }
             ]
           }
-        }
-      },
-      "credentials": {
-        "facebookGraphApi": {
-          "id": "7DcP52IrPZOBH2PQ",
-          "name": "Facebook Graph account"
         }
       }
     },
@@ -422,11 +422,17 @@
       "name": "Save Posted_NoComment Immediately",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
-      "onError": "continueErrorOutput",
       "position": [
         2660,
         180
       ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueErrorOutput",
       "parameters": {
         "resource": "sheet",
         "operation": "update",
@@ -493,27 +499,21 @@
           ]
         },
         "options": {}
-      },
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
-          "name": "Google Sheets account"
-        }
       }
     },
     {
       "id": "wf2-urgent-sheet-err",
       "name": "Urgent Zalo: Post Published But Sheet Failed",
-      "disabled": false,
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 3000,
       "position": [
         2920,
         380
       ],
+      "disabled": false,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
       "parameters": {
         "method": "POST",
         "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
@@ -535,8 +535,7 @@
       "parameters": {
         "amount": 15,
         "unit": "seconds"
-      },
-      "webhookId": "fe093395-f9ac-499f-9577-63aa1181ece7"
+      }
     },
     {
       "id": "wf2-if-comment",
@@ -576,11 +575,17 @@
       "name": "Post First Comment",
       "type": "n8n-nodes-base.facebookGraphApi",
       "typeVersion": 1,
-      "onError": "continueErrorOutput",
       "position": [
         3380,
         60
       ],
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "pjfPg70NKVmIeQxL",
+          "name": "Facebook Graph account"
+        }
+      },
+      "onError": "continueErrorOutput",
       "parameters": {
         "httpRequestMethod": "POST",
         "graphApiVersion": "v22.0",
@@ -596,12 +601,6 @@
             ]
           }
         }
-      },
-      "credentials": {
-        "facebookGraphApi": {
-          "id": "7DcP52IrPZOBH2PQ",
-          "name": "Facebook Graph account"
-        }
       }
     },
     {
@@ -613,6 +612,12 @@
         3640,
         20
       ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
       "parameters": {
         "resource": "sheet",
         "operation": "update",
@@ -669,12 +674,6 @@
           ]
         },
         "options": {}
-      },
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
-          "name": "Google Sheets account"
-        }
       }
     },
     {
@@ -686,6 +685,12 @@
         3640,
         180
       ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
       "parameters": {
         "resource": "sheet",
         "operation": "update",
@@ -752,12 +757,6 @@
           ]
         },
         "options": {}
-      },
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
-          "name": "Google Sheets account"
-        }
       }
     },
     {
@@ -769,6 +768,12 @@
         3380,
         280
       ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
       "parameters": {
         "resource": "sheet",
         "operation": "update",
@@ -825,27 +830,21 @@
           ]
         },
         "options": {}
-      },
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
-          "name": "Google Sheets account"
-        }
       }
     },
     {
       "id": "wf2-notify-published",
       "name": "Notify Zalo Published Link",
-      "disabled": false,
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 3000,
       "position": [
         3900,
         140
       ],
+      "disabled": false,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
       "parameters": {
         "method": "POST",
         "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
@@ -864,6 +863,12 @@
         2420,
         480
       ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
       "parameters": {
         "resource": "sheet",
         "operation": "update",
@@ -920,27 +925,21 @@
           ]
         },
         "options": {}
-      },
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
-          "name": "Google Sheets account"
-        }
       }
     },
     {
       "id": "wf2-notify-error",
       "name": "Notify Zalo Pre-Publish Error",
-      "disabled": false,
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 3000,
       "position": [
         2680,
         480
       ],
+      "disabled": false,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
       "parameters": {
         "method": "POST",
         "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",

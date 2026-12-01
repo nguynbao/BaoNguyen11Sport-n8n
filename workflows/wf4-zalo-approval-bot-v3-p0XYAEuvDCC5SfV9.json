@@ -44,11 +44,11 @@
       "name": "Poll Zalo getUpdates",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "onError": "continueErrorOutput",
       "position": [
         440,
         280
       ],
+      "onError": "continueErrorOutput",
       "parameters": {
         "method": "POST",
         "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/getUpdates",
@@ -70,7 +70,7 @@
         280
       ],
       "parameters": {
-        "jsCode": "const allowedChatId = String($env.ZALO_CHAT_ID || '').trim();\nconst resp = $input.first().json || {};\nif (!resp.ok || !resp.result) return [];\n\nconst items = Array.isArray(resp.result) ? resp.result : [resp.result];\nconst cmds = [];\n\nfor (const it of items) {\n  const msg = it.message || it;\n  const chatId = String(msg.chat?.id || msg.from?.id || '').trim();\n  if (!chatId || (allowedChatId && chatId !== allowedChatId)) continue;\n  if (msg.from?.is_bot) continue;\n\n  const rawText = String(msg.text || '').trim();\n  if (!rawText) continue;\n  const low = rawText.toLowerCase();\n\n  let action = 'help';\n  let index = 1;\n  const numMatch = low.match(/(\\d+)/);\n  if (numMatch) index = Math.max(1, parseInt(numMatch[1], 10));\n\n  if (/\\b(list|ds|danh\\s*s[aá]ch|pending|xem)\\b/i.test(low)) {\n    action = 'list';\n  } else if (/\\b(duy[eệ]t|duyet|ok+e*|okay|okie|đ[uư][oợ]c|duoc|đc|dc|đ[oồ]ng\\s*[yý]|dong\\s*y|ch[oố]t|chot|đ[aă]ng|dang|l[eê]n|yes|approve)\\b/i.test(low)) {\n    action = 'approve';\n  } else if (/\\b(b[oỏ]|bo|lo[aạ]i|loai|kh[oô]ng|khong|ko|k|h[uủ]y|huy|skip|next|reject|no)\\b/i.test(low)) {\n    action = 'reject';\n  }\n\n  cmds.push({ json: { chatId, rawText, action, index } });\n}\n\nreturn cmds;"
+        "jsCode": "const allowedChatId = String($env.ZALO_CHAT_ID || '').trim();\nconst resp = $input.first().json || {};\nif (!resp.ok || !resp.result) return [];\n\nconst items = Array.isArray(resp.result) ? resp.result : [resp.result];\nconst cmds = [];\n\nfor (const it of items) {\n  const msg = it.message || it;\n  const chatId = String(msg.chat?.id || msg.from?.id || '').trim();\n  if (!chatId || (allowedChatId && chatId !== allowedChatId)) continue;\n  if (msg.from?.is_bot) continue;\n\n  const rawText = String(msg.text || '').trim().normalize('NFC');\n  if (!rawText) continue;\n  const low = rawText.toLowerCase();\n\n  let action = 'help';\n  let index = 1;\n  const numMatch = low.match(/(\\d+)/);\n  if (numMatch) index = Math.max(1, parseInt(numMatch[1], 10));\n\n  // Dùng ranh giới khoảng trắng/dấu câu thay cho \b để hỗ trợ chính xác cả chữ viết hoa đầu câu & tiếng Việt có dấu (Bỏ, Được, Duyệt, Đồng ý, Hủy...)\n  const listRe = /(?:^|[\\s,.;:!?])(list|ds|danh\\s*s[aá]ch|pending|xem)(?=$|[\\s,.;:!?])/i;\n  const approveRe = /(?:^|[\\s,.;:!?])(duy[eệ]t|duyet|ok+e*|okay|okie|đ[uư][oợ]c|duoc|đc|dc|đ[oồ]ng\\s*[yý]|dong\\s*y|ch[oố]t|chot|đ[aă]ng|dang|l[eê]n|yes|approve)(?=$|[\\s,.;:!?])/i;\n  const rejectRe = /(?:^|[\\s,.;:!?])(b[oỏ]|bo|lo[aạ]i|loai|kh[oô]ng|khong|ko|k|h[uủ]y|huy|skip|next|reject|no)(?=$|[\\s,.;:!?])/i;\n\n  if (listRe.test(low)) {\n    action = 'list';\n  } else if (approveRe.test(low)) {\n    action = 'approve';\n  } else if (rejectRe.test(low)) {\n    action = 'reject';\n  }\n\n  cmds.push({ json: { chatId, rawText, action, index } });\n}\n\nreturn cmds;"
       }
     },
     {
@@ -78,11 +78,17 @@
       "name": "Read Pending Rows (WF4)",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
-      "alwaysOutputData": true,
       "position": [
         920,
         280
       ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
       "parameters": {
         "resource": "sheet",
         "operation": "read",
@@ -97,12 +103,6 @@
           "mode": "name"
         },
         "options": {}
-      },
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
-          "name": "Google Sheets account"
-        }
       }
     },
     {
@@ -160,6 +160,12 @@
         1660,
         80
       ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
       "parameters": {
         "resource": "sheet",
         "operation": "update",
@@ -226,27 +232,21 @@
           ]
         },
         "options": {}
-      },
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
-          "name": "Google Sheets account"
-        }
       }
     },
     {
       "id": "wf4-reply-approve",
       "name": "Reply Zalo Approved",
-      "disabled": false,
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 3000,
       "position": [
         1920,
         80
       ],
+      "disabled": false,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
       "parameters": {
         "method": "POST",
         "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
@@ -298,6 +298,12 @@
         1660,
         340
       ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
       "parameters": {
         "resource": "sheet",
         "operation": "update",
@@ -354,27 +360,21 @@
           ]
         },
         "options": {}
-      },
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
-          "name": "Google Sheets account"
-        }
       }
     },
     {
       "id": "wf4-reply-reject",
       "name": "Reply Zalo Rejected",
-      "disabled": false,
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 3000,
       "position": [
         1920,
         340
       ],
+      "disabled": false,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
       "parameters": {
         "method": "POST",
         "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
@@ -387,16 +387,16 @@
     {
       "id": "wf4-reply-info",
       "name": "Reply Zalo Info / List",
-      "disabled": false,
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 3000,
       "position": [
         1660,
         520
       ],
+      "disabled": false,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
       "parameters": {
         "method": "POST",
         "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
