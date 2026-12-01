@@ -28,7 +28,7 @@ VIDEO_ID_PATTERN = re.compile(r"/(?:video|note)/(\d+)|modal_id=(\d+)")
 
 def _dtk_headers() -> dict[str, str]:
     if DOUYIN_API_KEY:
-        return {"Authorization": f"Bearer {DOUYIN_API_KEY}"}
+        return {"X-API-Key": DOUYIN_API_KEY, "Authorization": f"Bearer {DOUYIN_API_KEY}"}
     return {}
 
 
@@ -105,9 +105,20 @@ def _extract_nwm_url_from_payload(data: dict[str, Any]) -> str | None:
 
     media = data.get("media") or {}
     if isinstance(media, dict):
+        media_video = media.get("video")
+        if isinstance(media_video, dict):
+            if media_video.get("url"):
+                return str(media_video["url"])
+            mv_urls = media_video.get("urls") or []
+            if mv_urls:
+                return str(mv_urls[0])
         urls = media.get("video_urls") or media.get("urls") or []
         if urls:
             return str(urls[0])
+
+    raw = data.get("raw")
+    if isinstance(raw, dict):
+        return _extract_nwm_url_from_payload(raw)
     return None
 
 
@@ -139,7 +150,7 @@ async def _try_douyin_api_video(url: str) -> dict[str, Any] | None:
                 author_obj = data.get("author") or {}
                 return {
                     "aweme_id": aweme_id,
-                    "title": str(data.get("desc") or data.get("title") or "").strip(),
+                    "title": str(data.get("desc") or data.get("title") or data.get("description") or "").strip(),
                     "author": str(author_obj.get("nickname") or author_obj.get("name") or "").strip(),
                     "nwm_url": nwm_url,
                 }
@@ -225,21 +236,41 @@ async def fetch_and_download(url: str) -> dict[str, Any]:
 
 
 async def discover_videos(source_type: str, query_or_uid: str, count: int = 10) -> list[dict[str, Any]]:
-    """Query dtk v2 for Douyin creator posts, hashtag posts, or popular feed."""
+    """Query dtk v2 for Douyin creator posts, related/mix/collection/music posts, or trending feed."""
     if not DOUYIN_API_URL:
         raise RuntimeError("DOUYIN_API_URL is not configured for automated Douyin discovery.")
 
-    q = quote(query_or_uid.strip(), safe="")
-    if source_type == "user":
-        param = f"url={q}" if query_or_uid.startswith("http") else f"sec_user_id={q}"
+    st = (source_type or "").strip().lower()
+    raw_q = query_or_uid.strip()
+    q = quote(raw_q, safe="")
+    if st == "user":
+        param = f"url={q}" if raw_q.startswith("http") else f"sec_user_id={q}"
         url = f"{DOUYIN_API_URL}/api/v1/douyin/user/posts?{param}&count={count}&wait=25"
-    elif source_type in ("hashtag", "keyword"):
+    elif st == "related":
+        param = f"url={q}" if raw_q.startswith("http") else f"aweme_id={q}"
+        url = f"{DOUYIN_API_URL}/api/v1/douyin/video/related?{param}&count={count}&wait=25"
+    elif st == "mix":
+        param = f"url={q}" if raw_q.startswith("http") else f"mix_id={q}"
+        url = f"{DOUYIN_API_URL}/api/v1/douyin/mix/posts?{param}&count={count}&wait=25"
+    elif st == "collection":
+        param = f"url={q}" if raw_q.startswith("http") else f"collection_id={q}"
+        url = f"{DOUYIN_API_URL}/api/v1/douyin/collection/posts?{param}&count={count}&wait=25"
+    elif st == "music":
+        param = f"url={q}" if raw_q.startswith("http") else f"music_id={q}"
+        url = f"{DOUYIN_API_URL}/api/v1/douyin/music/posts?{param}&count={count}&wait=25"
+    elif st in ("hashtag", "keyword"):
         url = f"{DOUYIN_API_URL}/api/v1/douyin/hashtag/posts?ch_name={q}&count={count}&wait=25"
     else:
-        url = f"{DOUYIN_API_URL}/api/v1/douyin/popular?count={count}&wait=25"
+        url = f"{DOUYIN_API_URL}/api/v1/douyin/trending?count={count}&wait=25"
 
     async with httpx.AsyncClient(timeout=35.0, headers=_dtk_headers()) as client:
         resp = await client.get(url)
+        if resp.status_code == 400 and st in ("hashtag", "keyword"):
+            raise RuntimeError(
+                "douyin-api (dtk v2) does not support Douyin hashtag/keyword discovery yet. "
+                "Use source_type='user' (Douyin profile URL or sec_user_id), 'related' (sample video URL), "
+                "'mix', 'collection', or paste Douyin video links directly to Zalo."
+            )
         resp.raise_for_status()
         payload = resp.json()
 
@@ -258,14 +289,19 @@ async def discover_videos(source_type: str, query_or_uid: str, count: int = 10) 
         aweme_id = str(aweme.get("aweme_id") or aweme.get("content_id") or aweme.get("id") or "").strip()
         if not aweme_id:
             continue
-        desc = str(aweme.get("desc") or aweme.get("title") or "").strip()
-        duration_ms = float((aweme.get("video") or {}).get("duration") or aweme.get("duration") or 0)
+        desc = str(aweme.get("desc") or aweme.get("title") or aweme.get("description") or "").strip()
+        duration_ms = float(
+            aweme.get("duration_ms")
+            or (aweme.get("video") or {}).get("duration")
+            or aweme.get("duration")
+            or 0
+        )
         stats = aweme.get("statistics") or aweme.get("stats") or {}
         author_obj = aweme.get("author") or {}
         results.append(
             {
                 "douyin_id": aweme_id,
-                "douyin_url": f"https://www.douyin.com/video/{aweme_id}",
+                "douyin_url": str(aweme.get("web_url") or f"https://www.douyin.com/video/{aweme_id}"),
                 "raw_title": desc,
                 "author": str(author_obj.get("nickname") or author_obj.get("name") or "").strip(),
                 "duration_sec": round(duration_ms / 1000.0, 2) if duration_ms > 200 else round(duration_ms, 2),

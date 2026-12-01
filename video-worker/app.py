@@ -32,7 +32,10 @@ app = FastAPI(title="11Sport Douyin->TikTok Video Worker", version="1.0.0")
 
 
 class DiscoverRequest(BaseModel):
-    source_type: str = Field(default="hashtag", pattern="^(hashtag|user|keyword|popular)$")
+    source_type: str = Field(
+        default="user",
+        pattern="^(hashtag|user|related|mix|collection|music|keyword|popular|trending)$",
+    )
     query_or_uid: str = ""
     count: int = Field(default=10, ge=1, le=30)
 

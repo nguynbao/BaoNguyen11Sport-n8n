@@ -1,10 +1,10 @@
 {
-  "updatedAt": "2026-12-01T07:09:09.498Z",
+  "updatedAt": "2026-12-01T07:51:53.858Z",
   "createdAt": "2026-12-01T07:09:09.498Z",
   "id": "cBmIJUYREIgAdm04",
   "name": "WF_TT1 - Collect Douyin, AI Dub/Sub & Preview",
   "description": null,
-  "active": false,
+  "active": true,
   "isArchived": false,
   "nodes": [
     {
@@ -62,8 +62,8 @@
         },
         "sheetName": {
           "__rl": true,
-          "value": "Douyin_Sources",
-          "mode": "name"
+          "value": "931284732",
+          "mode": "id"
         },
         "options": {}
       },
@@ -133,8 +133,8 @@
         },
         "sheetName": {
           "__rl": true,
-          "value": "TikTok_Queue",
-          "mode": "name"
+          "value": "49602180",
+          "mode": "id"
         },
         "options": {}
       },
@@ -305,6 +305,12 @@
           "value": "={{ $env.GDRIVE_PREVIEW_FOLDER_ID || 'root' }}"
         },
         "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "viSRDyKMHsIvi1ZW",
+          "name": "Google Drive account"
+        }
       }
     },
     {
@@ -335,6 +341,12 @@
           }
         },
         "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "viSRDyKMHsIvi1ZW",
+          "name": "Google Drive account"
+        }
       }
     },
     {
@@ -394,6 +406,12 @@
           "value": "={{ $env.GDRIVE_PREVIEW_FOLDER_ID || 'root' }}"
         },
         "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "viSRDyKMHsIvi1ZW",
+          "name": "Google Drive account"
+        }
       }
     },
     {
@@ -424,6 +442,12 @@
           }
         },
         "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "viSRDyKMHsIvi1ZW",
+          "name": "Google Drive account"
+        }
       }
     },
     {
@@ -458,8 +482,8 @@
         },
         "sheetName": {
           "__rl": true,
-          "value": "TikTok_Queue",
-          "mode": "name"
+          "value": "49602180",
+          "mode": "id"
         },
         "columns": {
           "mappingMode": "defineBelow",
@@ -1037,14 +1061,23 @@
     "executionOrder": "v1",
     "availableInMCP": true
   },
-  "staticData": null,
+  "staticData": {
+    "node:Schedule Douyin Scan": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
   "meta": null,
   "nodeGroups": [],
   "pinData": null,
-  "versionId": "88357a43-f5ce-479e-b55c-d06d7813706c",
-  "activeVersionId": null,
-  "versionCounter": 1,
-  "triggerCount": 0,
+  "versionId": "ee3aa3d2-b43d-4907-b81e-d64e554ac173",
+  "activeVersionId": "ee3aa3d2-b43d-4907-b81e-d64e554ac173",
+  "versionCounter": 2,
+  "triggerCount": 2,
   "sourceWorkflowId": null,
   "tags": [],
   "shared": [

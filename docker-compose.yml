@@ -47,6 +47,7 @@ services:
       - TZ=${TZ:-Asia/Ho_Chi_Minh}
       - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
       - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - N8N_RESTRICT_FILE_ACCESS_TO=/data/media_tmp;/home/node/.n8n-files
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://ollama:11434}
       - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen3:14b}
       - GOOGLE_SPREADSHEET_ID=${GOOGLE_SPREADSHEET_ID:-}
@@ -59,6 +60,9 @@ services:
       - GDRIVE_PREVIEW_FOLDER_ID=${GDRIVE_PREVIEW_FOLDER_ID:-}
       - TIKTOK_PRIVACY_LEVEL=${TIKTOK_PRIVACY_LEVEL:-SELF_ONLY}
       - TIKTOK_PUBLISH_MODE=${TIKTOK_PUBLISH_MODE:-DIRECT}
+      - TIKTOK_CLIENT_KEY=${TIKTOK_CLIENT_KEY:-}
+      - TIKTOK_CLIENT_SECRET=${TIKTOK_CLIENT_SECRET:-}
+      - TIKTOK_REDIRECT_URI=${TIKTOK_REDIRECT_URI:-https://retrieve-worldwide-strain-names.trycloudflare.com/webhook/tiktok-oauth-callback}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

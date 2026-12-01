@@ -1,10 +1,10 @@
 {
-  "updatedAt": "2026-12-01T07:07:54.604Z",
+  "updatedAt": "2026-12-01T07:52:00.543Z",
   "createdAt": "2026-12-01T07:07:54.604Z",
   "id": "9MPnY8Phyln40XhN",
   "name": "WF_TT3 - Cleanup TikTok Media & Drive",
   "description": null,
-  "active": false,
+  "active": true,
   "isArchived": false,
   "nodes": [
     {
@@ -63,8 +63,8 @@
         },
         "sheetName": {
           "__rl": true,
-          "value": "TikTok_Queue",
-          "mode": "name"
+          "value": "49602180",
+          "mode": "id"
         },
         "options": {}
       },
@@ -143,6 +143,12 @@
           "value": "={{ $json.file_id }}"
         },
         "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "viSRDyKMHsIvi1ZW",
+          "name": "Google Drive account"
+        }
       }
     }
   ],
@@ -209,14 +215,23 @@
     "executionOrder": "v1",
     "availableInMCP": true
   },
-  "staticData": null,
+  "staticData": {
+    "node:Schedule 06:45 VN": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
   "meta": null,
   "nodeGroups": [],
   "pinData": null,
-  "versionId": "cce11156-d2ac-4f6a-8c43-4516905ded98",
-  "activeVersionId": null,
-  "versionCounter": 1,
-  "triggerCount": 0,
+  "versionId": "4d5144dc-a89b-4c7a-9764-cf2a90db46f1",
+  "activeVersionId": "4d5144dc-a89b-4c7a-9764-cf2a90db46f1",
+  "versionCounter": 2,
+  "triggerCount": 1,
   "sourceWorkflowId": null,
   "tags": [],
   "shared": [
