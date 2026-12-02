@@ -19,7 +19,10 @@ if os.path.exists(ENV_PATH):
             if not line or line.startswith("#") or "=" not in line:
                 continue
             k, v = line.split("=", 1)
-            os.environ.setdefault(k.strip(), v.strip())
+            k = k.strip()
+            v = v.strip().strip('"').strip("'")
+            if v:
+                os.environ[k] = v
 
 N8N_API_URL = os.environ.get("N8N_API_URL", "http://localhost:5678").rstrip("/")
 N8N_API_KEY = os.environ.get("N8N_API_KEY", "")
