@@ -81,7 +81,86 @@
         280
       ],
       "parameters": {
-        "jsCode": "const data = $input.first().json || {};\nconst cur = data.current || {};\nconst daily = data.daily || {};\n\nfunction describeWmo(code) {\n  const c = Number(code);\n  if (c === 0) return 'Trời quang, nắng ráo';\n  if (c >= 1 && c <= 3) return 'Có mây';\n  if (c === 45 || c === 48) return 'Có sương mù';\n  if (c >= 51 && c <= 57) return 'Mưa phùn nhẹ';\n  if (c >= 61 && c <= 67) return 'Có mưa';\n  if (c >= 71 && c <= 77) return 'Mưa rét';\n  if (c >= 80 && c <= 82) return 'Mưa rào';\n  if (c >= 95 && c <= 99) return 'Có mưa dông';\n  return 'Thời tiết bình thường';\n}\n\nconst temp = cur.temperature_2m ?? '?';\nconst feelsLike = cur.apparent_temperature ?? temp;\nconst precip = Number(cur.precipitation ?? 0);\nconst wind = cur.wind_speed_10m ?? '?';\nconst wmoCode = Number(cur.weather_code ?? 0);\nconst wmoDesc = describeWmo(wmoCode);\nconst isRainy = precip > 0 || wmoCode >= 51;\n\nconst tempMax = Array.isArray(daily.temperature_2m_max) ? daily.temperature_2m_max[0] : '?';\nconst tempMin = Array.isArray(daily.temperature_2m_min) ? daily.temperature_2m_min[0] : '?';\nconst rainProb = Array.isArray(daily.precipitation_probability_max) ? daily.precipitation_probability_max[0] : '?';\n\nconst now = new Date();\nconst vnParts = new Intl.DateTimeFormat('en-GB', {\n  timeZone: 'Asia/Ho_Chi_Minh',\n  hour: '2-digit',\n  minute: '2-digit',\n  hour12: false\n}).formatToParts(now);\nconst hour = Number(vnParts.find(p => p.type === 'hour')?.value ?? 12);\nconst minute = Number(vnParts.find(p => p.type === 'minute')?.value ?? 0);\nconst totalMin = hour * 60 + minute;\n\nlet slot = 'lunch';\nif (totalMin < 10 * 60 + 30) slot = 'morning';\nelse if (totalMin < 14 * 60 + 30) slot = 'lunch';\nelse if (totalMin < 19 * 60 + 30) slot = 'evening';\nelse slot = 'night';\n\nconst dateStr = now.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', weekday: 'long', day: '2-digit', month: '2-digit' });\nconst weatherSummary = `${wmoDesc}, hiện tại ${temp}°C (cảm giác ${feelsLike}°C), trong ngày ${tempMin}–${tempMax}°C, xác suất mưa ${rainProb}%, lượng mưa ${precip}mm, gió ${wind} km/h.`;\n\nlet systemPrompt = '';\nif (slot === 'morning') {\n  systemPrompt = 'Bạn là trợ lý văn phòng vui vẻ của team 11Sport tại Đà Nẵng. Hãy viết lời chào buổi sáng (8h30) chào đón mọi người bắt đầu ngày làm việc tràn đầy năng lượng, kèm nhận xét ngắn về thời tiết hôm nay. Trả về ĐÚNG JSON object có key: headline (1 câu chào buổi sáng), message (2-3 câu ngắn động viên + lưu ý thời tiết nếu nắng/mưa).';\n} else if (slot === 'lunch') {\n  systemPrompt = 'Bạn là trợ lý ăn trưa vui vẻ cho team 11Sport tại Đà Nẵng. Dựa vào thời tiết hôm nay, hãy gợi ý đúng 3 món ăn trưa phổ biến, dễ đặt trên GrabFood ở Đà Nẵng (Mì Quảng, Bún chả cá, Cơm gà, Bún thịt nướng, Bún bò, Cơm tấm, Bánh canh, Cơm văn phòng, Phở...). Nếu trời nóng ưu tiên món thanh mát; nếu trời mưa/mát ưu tiên món nước nóng hổi. Trả về ĐÚNG JSON object có các key: weather_comment (1 câu ngắn), dishes (mảng đúng 3 object gồm name và reason ngắn gọn), grab_tip (1 câu ngắn rủ mở GrabFood tạo Đơn Nhóm).';\n} else if (slot === 'evening') {\n  systemPrompt = 'Bạn là trợ lý văn phòng thân thiện của team 11Sport tại Đà Nẵng. Lúc 17h30, hãy nhắc mọi người kết thúc giờ làm việc chiều, thu dọn đồ đạc và về nhà cẩn thận (nhắc mặc áo mưa nếu trời đang mưa hoặc xác suất mưa cao). Trả về ĐÚNG JSON object có key: headline (1 câu ngắn nhắc tan ca 17h30), message (2-3 câu ấm áp nhắc đi đường an toàn + lưu ý thời tiết).';\n} else {\n  systemPrompt = 'Bạn là trợ lý văn phòng thân thiện của team 11Sport tại Đà Nẵng. Lúc 21h00 tối, hãy nhắc những bạn làm ca tối nghỉ tay, kiểm tra đồ đạc/tắt thiết bị và về nhà thật cẩn thận, nghỉ ngơi sớm (nhắc mặc áo mưa/đi chậm nếu trời mưa hoặc gió). Trả về ĐÚNG JSON object có key: headline (1 câu ngắn nhắc tan ca tối 21h), message (2-3 câu ấm áp nhắc về nhà an toàn + lưu ý thời tiết).';\n}\n\nreturn [{\n  json: {\n    slot,\n    dateStr,\n    temp,\n    tempMin,\n    tempMax,\n    rainProb,\n    wmoDesc,\n    isRainy,\n    weatherSummary,\n    systemPrompt\n  }\n}];"
+        "jsCode": "const data = $input.first().json || {};\nconst cur = data.current || {};\nconst daily = data.daily || {};\n\nfunction describeWmo(code) {\n  const c = Number(code);\n  if (c === 0) return 'Trời quang, nắng ráo';\n  if (c >= 1 && c <= 3) return 'Có mây';\n  if (c === 45 || c === 48) return 'Có sương mù';\n  if (c >= 51 && c <= 57) return 'Mưa phùn nhẹ';\n  if (c >= 61 && c <= 67) return 'Có mưa';\n  if (c >= 71 && c <= 77) return 'Mưa rét';\n  if (c >= 80 && c <= 82) return 'Mưa rào';\n  if (c >= 95 && c <= 99) return 'Có mưa dông';\n  return 'Thời tiết bình thường';\n}\n\nconst temp = cur.temperature_2m ?? '?';\nconst feelsLike = cur.apparent_temperature ?? temp;\nconst precip = Number(cur.precipitation ?? 0);\nconst wind = cur.wind_speed_10m ?? '?';\nconst wmoCode = Number(cur.weather_code ?? 0);\nconst wmoDesc = describeWmo(wmoCode);\nconst isRainy = precip > 0 || wmoCode >= 51;\n\nconst tempMax = Array.isArray(daily.temperature_2m_max) ? daily.temperature_2m_max[0] : '?';\nconst tempMin = Array.isArray(daily.temperature_2m_min) ? daily.temperature_2m_min[0] : '?';\nconst rainProb = Array.isArray(daily.precipitation_probability_max) ? daily.precipitation_probability_max[0] : '?';\n\nconst now = new Date();\nconst vnParts = new Intl.DateTimeFormat('en-GB', {\n  timeZone: 'Asia/Ho_Chi_Minh',\n  year: 'numeric',\n  month: '2-digit',\n  day: '2-digit',\n  hour: '2-digit',\n  minute: '2-digit',\n  hour12: false\n}).formatToParts(now);\nconst hour = Number(vnParts.find(p => p.type === 'hour')?.value ?? 12);\nconst minute = Number(vnParts.find(p => p.type === 'minute')?.value ?? 0);\nconst dayNum = Number(vnParts.find(p => p.type === 'day')?.value ?? 1);\nconst monthNum = Number(vnParts.find(p => p.type === 'month')?.value ?? 1);\nconst totalMin = hour * 60 + minute;\n\nlet slot = 'lunch';\nif (totalMin < 10 * 60 + 30) slot = 'morning';\nelse if (totalMin < 14 * 60 + 30) slot = 'lunch';\nelse if (totalMin < 19 * 60 + 30) slot = 'evening';\nelse slot = 'night';\n\nconst dateStr = now.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', weekday: 'long', day: '2-digit', month: '2-digit' });\nconst weatherSummary = `${wmoDesc}, hiện tại ${temp}°C (cảm giác ${feelsLike}°C), trong ngày ${tempMin}–${tempMax}°C, xác suất mưa ${rainProb}%, lượng mưa ${precip}mm, gió ${wind} km/h.`;\n\nconst staticData = $getWorkflowStaticData('global');\nconst recentDishes = Array.isArray(staticData.recentLunchDishes) ? staticData.recentLunchDishes : [];\n\nconst lunchQueries = [\n  'món ăn trưa hot trend Đà Nẵng GrabFood',\n  'quán ăn trưa ngon mới nổi Đà Nẵng',\n  'ăn gì trưa nay Đà Nẵng cơm mì cuốn',\n  'trend ẩm thực ăn trưa văn phòng Việt Nam',\n  'món trưa ngon Đà Nẵng đổi vị không ngán',\n  'top món đặt trưa nhiều nhất Đà Nẵng',\n  'gợi ý thực đơn cơm trưa văn phòng Đà Nẵng'\n];\nconst lunchSearchQuery = slot === 'lunch'\n  ? lunchQueries[(dayNum + monthNum * 3) % lunchQueries.length]\n  : '';\n\nlet systemPrompt = '';\nlet temperature = 0.7;\nif (slot === 'morning') {\n  systemPrompt = 'Bạn là trợ lý văn phòng vui vẻ của team 11Sport tại Đà Nẵng. Hãy viết lời chào buổi sáng (8h30) chào đón mọi người bắt đầu ngày làm việc tràn đầy năng lượng, kèm nhận xét ngắn về thời tiết hôm nay. Trả về ĐÚNG JSON object có key: headline (1 câu chào buổi sáng), message (2-3 câu ngắn động viên + lưu ý thời tiết nếu nắng/mưa).';\n} else if (slot === 'lunch') {\n  temperature = 0.88;\n  const avoidRule = recentDishes.length > 0\n    ? `\\n4. TUYỆT ĐỐI KHÔNG gợi ý lại hoặc biến tấu trùng với các món đã gợi ý gần đây: ${recentDishes.join(', ')}.`\n    : '';\n  systemPrompt = `Bạn là trợ lý ăn trưa sáng tạo cho team 11Sport tại Đà Nẵng. Dựa vào thời tiết hôm nay và xu hướng món ăn mới từ kết quả tìm kiếm web (nếu có), hãy gợi ý đúng 3 món ăn trưa ĐA DẠNG, dễ đặt trên GrabFood ở Đà Nẵng.\\nQUY TẮC BẮT BUỘC:\\n1. Phải chia 3 nhóm khác nhau: (1) 1 món Cơm (cơm gà, cơm tấm, cơm niêu, cơm văn phòng, cơm trộn Hàn/Nhật...), (2) 1 món Khô / Cuốn / Bánh / Món Trend (bánh mì chảo, bánh xèo nem lụi, gỏi cuốn, bún đậu, mì trộn, gà rán sốt, salad/poke, tokbokki, cơm cuộn...), (3) 1 món tự chọn mới lạ hoặc món nước (tối đa CHỈ 1 món bún/phở/mì nước trong cả 3 gợi ý, KHÔNG gợi ý 2 món bún/sợi cùng lúc).\\n2. Nếu trời nóng ưu tiên món thanh mát/khô/cuốn; nếu trời mưa/mát ưu tiên món ấm bụng, đậm đà (cơm niêu, lẩu mini, đồ nướng, bánh mì chảo, hoặc 1 món nước).\\n3. Ưu tiên lồng ghép món mới hoặc món đang trend từ phần [Xu hướng món ăn từ Web] nếu phù hợp để team đổi vị.${avoidRule}\\nTrả về ĐÚNG JSON object có các key: weather_comment (1 câu ngắn), dishes (mảng đúng 3 object gồm name và reason ngắn gọn), grab_tip (1 câu ngắn rủ mở GrabFood tạo Đơn Nhóm).`;\n} else if (slot === 'evening') {\n  systemPrompt = 'Bạn là trợ lý văn phòng thân thiện của team 11Sport tại Đà Nẵng. Lúc 17h30, hãy nhắc mọi người kết thúc giờ làm việc chiều, thu dọn đồ đạc và về nhà cẩn thận (nhắc mặc áo mưa nếu trời đang mưa hoặc xác suất mưa cao). Trả về ĐÚNG JSON object có key: headline (1 câu ngắn nhắc tan ca 17h30), message (2-3 câu ấm áp nhắc đi đường an toàn + lưu ý thời tiết).';\n} else {\n  systemPrompt = 'Bạn là trợ lý văn phòng thân thiện của team 11Sport tại Đà Nẵng. Lúc 21h00 tối, hãy nhắc những bạn làm ca tối nghỉ tay, kiểm tra đồ đạc/tắt thiết bị và về nhà thật cẩn thận, nghỉ ngơi sớm (nhắc mặc áo mưa/đi chậm nếu trời mưa hoặc gió). Trả về ĐÚNG JSON object có key: headline (1 câu ngắn nhắc tan ca tối 21h), message (2-3 câu ấm áp nhắc về nhà an toàn + lưu ý thời tiết).';\n}\n\nconst userPrompt = `Hôm nay là ${dateStr} tại Đà Nẵng. Thời tiết: ${weatherSummary}`;\n\nreturn [{\n  json: {\n    slot,\n    dateStr,\n    temp,\n    tempMin,\n    tempMax,\n    rainProb,\n    wmoDesc,\n    isRainy,\n    weatherSummary,\n    lunchSearchQuery,\n    recentDishes,\n    temperature,\n    systemPrompt,\n    userPrompt\n  }\n}];"
+      }
+    },
+    {
+      "id": "wf5-is-lunch",
+      "name": "Is Lunch Slot?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        280
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-wf5-lunch",
+              "leftValue": "={{ $json.slot }}",
+              "rightValue": "lunch",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf5-search-trends",
+      "name": "Search Trending Lunch (Bing RSS)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        1120,
+        160
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://www.bing.com/search?q=' + encodeURIComponent($json.lunchSearchQuery) + '&format=rss' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "bingXml"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "wf5-lunch-context",
+      "name": "Build Lunch Trend Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        160
+      ],
+      "parameters": {
+        "jsCode": "const ctx = $('Detect Time Slot & Weather').first().json;\nconst xml = String($input.first()?.json?.bingXml || '');\nconst itemRegex = /<item>([\\s\\S]*?)<\\/item>/gi;\nconst snippets = [];\nlet m;\nwhile ((m = itemRegex.exec(xml)) !== null && snippets.length < 6) {\n  const block = m[1];\n  const title = (block.match(/<title>([\\s\\S]*?)<\\/title>/i)?.[1] || '')\n    .replace(/<!\\[CDATA\\[|\\]\\]>/g, '')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n  const desc = (block.match(/<description>([\\s\\S]*?)<\\/description>/i)?.[1] || '')\n    .replace(/<!\\[CDATA\\[|\\]\\]>/g, '')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n  if (title || desc) {\n    snippets.push(`- ${title}: ${desc}`);\n  }\n}\n\nconst trendBlock = snippets.length > 0\n  ? `\\n\\n[Xu hướng món ăn từ Web (từ khóa: \"${ctx.lunchSearchQuery}\")]\\n${snippets.join('\\n')}`\n  : '';\n\nreturn [{\n  json: {\n    ...ctx,\n    trendCount: snippets.length,\n    userPrompt: `${ctx.userPrompt}${trendBlock}`\n  }\n}];"
       }
     },
     {
@@ -93,7 +172,7 @@
       "maxTries": 3,
       "waitBetweenTries": 5000,
       "position": [
-        920,
+        1580,
         280
       ],
       "parameters": {
@@ -101,7 +180,7 @@
         "url": "={{ ($env.OLLAMA_BASE_URL || 'http://ollama:11434').replace(/\\/$/, '') + '/api/chat' }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: $env.OLLAMA_MODEL || 'qwen3:14b', stream: false, think: false, format: 'json', options: { temperature: 0.7, num_ctx: 2048, num_predict: 600 }, messages: [ { role: 'system', content: $json.systemPrompt }, { role: 'user', content: `Hôm nay là ${$json.dateStr} tại Đà Nẵng. Thời tiết: ${$json.weatherSummary}` } ] }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: $env.OLLAMA_MODEL || 'qwen3:14b', stream: false, think: false, format: 'json', options: { temperature: $json.temperature ?? 0.7, num_ctx: 3072, num_predict: 600 }, messages: [ { role: 'system', content: $json.systemPrompt }, { role: 'user', content: $json.userPrompt } ] }) }}",
         "options": {
           "timeout": 120000
         }
@@ -113,11 +192,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1160,
+        1820,
         280
       ],
       "parameters": {
-        "jsCode": "const ctx = $('Detect Time Slot & Weather').first().json;\nconst rawResp = $input.first().json || {};\nconst chatId = String($env.ZALO_LUNCH_GROUP_ID || '').trim();\n\nif (!chatId) {\n  throw new Error('Thiếu biến môi trường ZALO_LUNCH_GROUP_ID trong .env / docker-compose.yml');\n}\n\nlet parsed = null;\ntry {\n  const content = rawResp.message?.content || rawResp.response || '';\n  parsed = typeof content === 'string' ? JSON.parse(content) : content;\n} catch (e) {\n  parsed = null;\n}\n\nlet lines = [];\nconst weatherLine = `🌤 Đà Nẵng: ${ctx.wmoDesc}, ${ctx.temp}°C (${ctx.tempMin}–${ctx.tempMax}°C, mưa ${ctx.rainProb}%)`;\n\nif (ctx.slot === 'morning') {\n  lines = [\n    `☀️ CHÀO BUỔI SÁNG — 08:30 (${ctx.dateStr})`,\n    weatherLine,\n    '',\n    parsed?.headline || 'Chào mừng cả team đã đến giờ làm việc!',\n    parsed?.message || 'Chúc mọi người một ngày làm việc thật nhiều năng lượng, suôn sẻ và hiệu quả nhé! 💪'\n  ];\n} else if (ctx.slot === 'lunch') {\n  const dishes = Array.isArray(parsed?.dishes) && parsed.dishes.length > 0\n    ? parsed.dishes.slice(0, 3)\n    : [\n        { name: 'Cơm gà / Cơm văn phòng', reason: 'No lâu, dễ chọn nhiều món cho cả nhóm' },\n        { name: 'Mì Quảng Đà Nẵng', reason: 'Nhanh gọn, hợp khẩu vị buổi trưa' },\n        { name: 'Bún chả cá / Bún thịt nướng', reason: 'Nhẹ bụng, dễ đặt trên GrabFood' }\n      ];\n  lines = [\n    `🍱 NHẮC NHỞ ĂN TRƯA — 11:15 (${ctx.dateStr})`,\n    weatherLine,\n    parsed?.weather_comment ? `💬 ${parsed.weather_comment}` : '',\n    '',\n    '🤖 AI gợi ý 3 món trưa hôm nay:',\n    ...dishes.map((d, i) => `${i + 1}. ${d.name} — ${d.reason}`),\n    '',\n    `🛵 ${parsed?.grab_tip || 'Ai mở GrabFood tạo Đơn Nhóm (Group Order) rồi thả link vào đây cho cả team chọn món nhé!'}`\n  ];\n} else if (ctx.slot === 'evening') {\n  lines = [\n    `🌇 HẾT GIỜ LÀM CHIỀU — 17:30 (${ctx.dateStr})`,\n    weatherLine,\n    '',\n    parsed?.headline || 'Đến giờ tan ca rồi cả nhà ơi!',\n    parsed?.message || (ctx.isRainy ? 'Ngoài trời đang có mưa, mọi người nhớ mặc áo mưa và đi đường thật cẩn thận nhé! 🛵' : 'Mọi người thu dọn đồ đạc và về nhà thật cẩn thận nhé! 🏠')\n  ];\n} else {\n  lines = [\n    `🌙 TAN CA TỐI — 21:00 (${ctx.dateStr})`,\n    weatherLine,\n    '',\n    parsed?.headline || 'Đã 21h tối rồi, mọi người nghỉ tay thu dọn đồ về nhé!',\n    parsed?.message || (ctx.isRainy ? 'Trời tối lại có mưa, mọi người nhớ mặc áo mưa, chạy xe chậm và về nhà an toàn nhé! 🛵' : 'Chúc mọi người về nhà an toàn và có một buổi tối nghỉ ngơi thật ngon giấc! ✨')\n  ];\n}\n\nconst text = lines\n  .filter((l, idx, arr) => l !== '' || (idx > 0 && arr[idx - 1] !== ''))\n  .join('\\n')\n  .slice(0, 1950);\n\nreturn [{ json: { chatId, text } }];"
+        "jsCode": "const ctx = $('Detect Time Slot & Weather').first().json;\nconst rawResp = $input.first().json || {};\nconst chatId = String($env.ZALO_LUNCH_GROUP_ID || '').trim();\n\nif (!chatId) {\n  throw new Error('Thiếu biến môi trường ZALO_LUNCH_GROUP_ID trong .env / docker-compose.yml');\n}\n\nlet parsed = null;\ntry {\n  const content = rawResp.message?.content || rawResp.response || '';\n  parsed = typeof content === 'string' ? JSON.parse(content) : content;\n} catch (e) {\n  parsed = null;\n}\n\nlet lines = [];\nconst weatherLine = `🌤 Đà Nẵng: ${ctx.wmoDesc}, ${ctx.temp}°C (${ctx.tempMin}–${ctx.tempMax}°C, mưa ${ctx.rainProb}%)`;\n\nif (ctx.slot === 'morning') {\n  lines = [\n    `☀️ CHÀO BUỔI SÁNG — 08:30 (${ctx.dateStr})`,\n    weatherLine,\n    '',\n    parsed?.headline || 'Chào mừng cả team đã đến giờ làm việc!',\n    parsed?.message || 'Chúc mọi người một ngày làm việc thật nhiều năng lượng, suôn sẻ và hiệu quả nhé! 💪'\n  ];\n} else if (ctx.slot === 'lunch') {\n  const fallbackPools = [\n    [\n      { name: 'Cơm gà xé / Cơm tấm sườn', reason: 'Chắc bụng, nhiều topping dễ chọn cho cả nhóm' },\n      { name: 'Bánh mì chảo / Bánh mì thịt nướng', reason: 'Nhanh gọn, đổi vị khỏi các món nước' },\n      { name: 'Gỏi cuốn tôm thịt / Nem lụi', reason: 'Thanh mát, nhiều rau dễ ăn buổi trưa' }\n    ],\n    [\n      { name: 'Cơm niêu / Cơm văn phòng', reason: 'Đủ món mặn xào canh như cơm nhà' },\n      { name: 'Mì trộn / Cơm trộn Hàn Quốc', reason: 'Đậm đà, dễ đặt trên GrabFood' },\n      { name: 'Bún đậu mắm tôm', reason: 'No lâu, hợp ăn chung theo nhóm' }\n    ]\n  ];\n  const dayIdx = new Date().getDate() % fallbackPools.length;\n  const dishes = Array.isArray(parsed?.dishes) && parsed.dishes.length > 0\n    ? parsed.dishes.slice(0, 3)\n    : fallbackPools[dayIdx];\n\n  try {\n    const staticData = $getWorkflowStaticData('global');\n    const prev = Array.isArray(staticData.recentLunchDishes) ? staticData.recentLunchDishes : [];\n    const newNames = dishes.map(d => String(d?.name || '').trim()).filter(Boolean);\n    const merged = [...prev, ...newNames];\n    staticData.recentLunchDishes = merged.slice(-18);\n  } catch (e) {}\n\n  lines = [\n    `🍱 NHẮC NHỞ ĂN TRƯA — 11:15 (${ctx.dateStr})`,\n    weatherLine,\n    parsed?.weather_comment ? `💬 ${parsed.weather_comment}` : '',\n    '',\n    '🤖 AI gợi ý 3 món trưa hôm nay:',\n    ...dishes.map((d, i) => `${i + 1}. ${d.name} — ${d.reason}`),\n    '',\n    `🛵 ${parsed?.grab_tip || 'Ai mở GrabFood tạo Đơn Nhóm (Group Order) rồi thả link vào đây cho cả team chọn món nhé!'}`\n  ];\n} else if (ctx.slot === 'evening') {\n  lines = [\n    `🌇 HẾT GIỜ LÀM CHIỀU — 17:30 (${ctx.dateStr})`,\n    weatherLine,\n    '',\n    parsed?.headline || 'Đến giờ tan ca rồi cả nhà ơi!',\n    parsed?.message || (ctx.isRainy ? 'Ngoài trời đang có mưa, mọi người nhớ mặc áo mưa và đi đường thật cẩn thận nhé! 🛵' : 'Mọi người thu dọn đồ đạc và về nhà thật cẩn thận nhé! 🏠')\n  ];\n} else {\n  lines = [\n    `🌙 TAN CA TỐI — 21:00 (${ctx.dateStr})`,\n    weatherLine,\n    '',\n    parsed?.headline || 'Đã 21h tối rồi, mọi người nghỉ tay thu dọn đồ về nhé!',\n    parsed?.message || (ctx.isRainy ? 'Trời tối lại có mưa, mọi người nhớ mặc áo mưa, chạy xe chậm và về nhà an toàn nhé! 🛵' : 'Chúc mọi người về nhà an toàn và có một buổi tối nghỉ ngơi thật ngon giấc! ✨')\n  ];\n}\n\nconst text = lines\n  .filter((l, idx, arr) => l !== '' || (idx > 0 && arr[idx - 1] !== ''))\n  .join('\\n')\n  .slice(0, 1950);\n\nreturn [{ json: { chatId, text } }];"
       }
     },
     {
@@ -129,7 +208,7 @@
       "maxTries": 3,
       "waitBetweenTries": 5000,
       "position": [
-        1400,
+        2060,
         280
       ],
       "parameters": {
@@ -168,6 +247,46 @@
       ]
     },
     "Detect Time Slot & Weather": {
+      "main": [
+        [
+          {
+            "node": "Is Lunch Slot?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Lunch Slot?": {
+      "main": [
+        [
+          {
+            "node": "Search Trending Lunch (Bing RSS)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ollama AI Generate Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Trending Lunch (Bing RSS)": {
+      "main": [
+        [
+          {
+            "node": "Build Lunch Trend Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Lunch Trend Context": {
       "main": [
         [
           {
