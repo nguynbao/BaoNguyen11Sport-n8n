@@ -1,0 +1,2816 @@
+{
+  "name": "TT - TikTok Pipeline (TT0-TT3)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "0badab50-649c-4c66-b00b-50c225f64f01",
+      "name": "TT0 · Ghi chú WF_TT0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        0
+      ],
+      "parameters": {
+        "content": "### WF_TT0 — Đăng nhập TikTok OAuth2 (gửi client_key chuẩn TikTok) cho 2 kênh VN & EN\n• Link kênh VN: `<HTTPS_URL>/webhook/tiktok-oauth-start?channel=vn`\n• Link kênh EN: `<HTTPS_URL>/webhook/tiktok-oauth-start?channel=en`\n• Lưu token tại `/data/media_tmp/tiktok_tokens.json`.",
+        "height": 140,
+        "width": 720,
+        "color": 5
+      }
+    },
+    {
+      "id": "0207c3ba-dcb3-4db4-b0b0-52863d59a8c1",
+      "name": "TT0 · Webhook Start TikTok Auth",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        220
+      ],
+      "webhookId": "tiktok-oauth-start-11sport",
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "tiktok-oauth-start",
+        "authentication": "none",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "971accaa-7a51-4911-ab31-483cec677e8e",
+      "name": "TT0 · Build TikTok Authorize URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        220
+      ],
+      "parameters": {
+        "jsCode": "const q = $input.first().json.query || {};\nconst ch = String(q.channel || 'vn').toLowerCase() === 'en' ? 'en' : 'vn';\nconst clientKey = String($env.TIKTOK_CLIENT_KEY || '').trim();\nconst redirectUri = String($env.TIKTOK_REDIRECT_URI || '').trim();\nif (!clientKey || !redirectUri) {\n  throw new Error('Missing TIKTOK_CLIENT_KEY or TIKTOK_REDIRECT_URI in .env');\n}\nconst authUrl = 'https://www.tiktok.com/v2/auth/authorize/'\n  + `?client_key=${encodeURIComponent(clientKey)}`\n  + '&response_type=code'\n  + '&scope=user.info.basic,video.publish,video.upload'\n  + `&redirect_uri=${encodeURIComponent(redirectUri)}`\n  + `&state=${ch}`;\nreturn [{ json: { channel: ch, auth_url: authUrl } }];"
+      }
+    },
+    {
+      "id": "a18c808b-68b8-41e9-ac96-f74479cfdc8e",
+      "name": "TT0 · Redirect To TikTok Login",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        700,
+        220
+      ],
+      "parameters": {
+        "respondWith": "redirect",
+        "redirectURL": "={{ $json.auth_url }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "2a173390-d03c-497c-971a-2e736c2a211c",
+      "name": "TT0 · Webhook TikTok Callback",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        460
+      ],
+      "webhookId": "tiktok-oauth-callback-11sport",
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "tiktok-oauth-callback",
+        "authentication": "none",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "36daca40-0172-4bc1-9e7e-dc262e37488f",
+      "name": "TT0 · Exchange Code For Token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        460
+      ],
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: TikTok /v2/oauth/token/ requires client_key instead of client_id.",
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/oauth/token/",
+        "authentication": "none",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "client_key",
+              "value": "={{ $env.TIKTOK_CLIENT_KEY }}"
+            },
+            {
+              "name": "client_secret",
+              "value": "={{ $env.TIKTOK_CLIENT_SECRET }}"
+            },
+            {
+              "name": "code",
+              "value": "={{ $json.query.code }}"
+            },
+            {
+              "name": "grant_type",
+              "value": "authorization_code"
+            },
+            {
+              "name": "redirect_uri",
+              "value": "={{ $env.TIKTOK_REDIRECT_URI }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "bb92f34d-a801-45d5-8b18-c7d4c28c281c",
+      "name": "TT0 · Read Existing Token File",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        700,
+        400
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/data/media_tmp/tiktok_tokens.json",
+        "options": {}
+      }
+    },
+    {
+      "id": "88bc7772-57ee-4200-b59e-d2b3ddf333f2",
+      "name": "TT0 · Merge & Serialize Tokens",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        940,
+        400
+      ],
+      "parameters": {
+        "jsCode": "const cb = $('TT0 · Webhook TikTok Callback').first().json.query || {};\nconst tok = $('TT0 · Exchange Code For Token').first().json || {};\nif (!tok.access_token) {\n  throw new Error('TikTok OAuth failed: ' + JSON.stringify(tok));\n}\n\nlet store = {};\ntry {\n  if ($input.first().binary?.data) {\n    const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n    store = JSON.parse(buf.toString('utf8'));\n  }\n} catch (e) {\n  store = {};\n}\n\nconst ch = String(cb.state || 'vn').toLowerCase() === 'en' ? 'en' : 'vn';\nstore[ch] = {\n  channel: ch,\n  open_id: tok.open_id || '',\n  access_token: tok.access_token,\n  refresh_token: tok.refresh_token || '',\n  expires_at: new Date(Date.now() + Number(tok.expires_in || 86400) * 1000).toISOString(),\n  refresh_expires_at: new Date(Date.now() + Number(tok.refresh_expires_in || 31536000) * 1000).toISOString(),\n  scope: tok.scope || '',\n  updated_at: new Date().toISOString(),\n};\n\nconst jsonStr = JSON.stringify(store, null, 2);\nconst bin = await this.helpers.prepareBinaryData(Buffer.from(jsonStr, 'utf8'), 'tiktok_tokens.json', 'application/json');\nconst html = `<html><body style=\"font-family:sans-serif;padding:40px;max-width:600px;margin:auto\">`\n  + `<h2>✅ Kết nối TikTok kênh <b>${ch.toUpperCase()}</b> thành công!</h2>`\n  + `<p><b>open_id:</b> ${store[ch].open_id}</p>`\n  + `<p><b>scope:</b> ${store[ch].scope}</p>`\n  + `<p>Bạn có thể đóng tab này và quay lại Zalo / n8n.</p></body></html>`;\n\nreturn [{ json: { channel: ch, open_id: store[ch].open_id, html }, binary: { data: bin } }];"
+      }
+    },
+    {
+      "id": "1cd11199-306a-4593-b2a9-2975455b1963",
+      "name": "TT0 · Save TikTok Token File",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        1180,
+        400
+      ],
+      "parameters": {
+        "operation": "write",
+        "fileName": "/data/media_tmp/tiktok_tokens.json",
+        "dataPropertyName": "data",
+        "options": {}
+      }
+    },
+    {
+      "id": "34f4a696-db24-4b80-ba37-feca50aa6cf2",
+      "name": "TT0 · Respond Callback HTML",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1420,
+        400
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('TT0 · Merge & Serialize Tokens').first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "f0f1d41c-20e4-42ee-8203-3aeb882c5a52",
+      "name": "TT0 · Notify Zalo TikTok Linked",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1660,
+        400
+      ],
+      "disabled": false,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('✅ Đã kết nối thành công TikTok kênh ' + $('TT0 · Merge & Serialize Tokens').first().json.channel.toUpperCase() + ' (open_id: ' + $('TT0 · Merge & Serialize Tokens').first().json.open_id + ')').slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "b3b1c5fb-5720-4d12-9e47-3f0373f3338b",
+      "name": "TT0 · Respond Error HTML",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        700,
+        600
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ '<h2>❌ Lỗi đăng nhập TikTok</h2><pre>' + JSON.stringify($json, null, 2) + '</pre>' }}",
+        "options": {
+          "responseCode": 400,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "6c83fc05-db3e-4f48-9405-e9e3a52224a7",
+      "name": "TT1 · Ghi chú WF_TT1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        860
+      ],
+      "parameters": {
+        "content": "### WF_TT1 — Douyin -> Whisper (RTX 3050) -> Ollama (VI+EN) -> Edge-TTS & Sub -> Google Drive Preview -> Zalo\n1. Lịch chạy: 08:00, 12:30, 17:00, 20:30 VN hoặc nhận link trực tiếp từ Zalo qua Webhook `/webhook/douyin-ingest`.\n2. Chọn Credential **Google Drive OAuth2** ở 4 node Google Drive trước khi Publish.",
+        "height": 150,
+        "width": 760,
+        "color": 5
+      }
+    },
+    {
+      "id": "79bd0d31-31fd-4a14-ac06-f68483d5b63e",
+      "name": "TT1 · Schedule Douyin Scan",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        1080
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8,12,17,20 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "71c62512-e8be-4f97-99ac-9dad8d462277",
+      "name": "TT1 · Read Douyin_Sources",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        1080
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "931284732",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "1ab3e718-4c77-44a3-b3b9-45e94567dda3",
+      "name": "TT1 · Filter Active Douyin Sources",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        1080
+      ],
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json).filter(r => String(r.active || '').trim().toUpperCase() === 'Y' && r.query_or_uid);\nif (rows.length === 0) return [];\nconst slot = new Date().getHours() % rows.length;\nconst picked = rows[slot];\nreturn [{ json: { source_name: picked.source_name || 'Douyin', source_type: String(picked.source_type || 'keyword').trim().toLowerCase(), query_or_uid: String(picked.query_or_uid).trim(), category: String(picked.category || '').trim(), min_sec: Number(picked.min_sec || 10), max_sec: Number(picked.max_sec || 150) } }];"
+      }
+    },
+    {
+      "id": "f2ddbfd8-1970-4c6b-89ce-4404688b5c85",
+      "name": "TT1 · Discover Douyin Videos",
+      "notes": "Why HTTP: Calls local video-worker FastAPI service for Douyin discovery.",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "position": [
+        880,
+        1080
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.VIDEO_WORKER_URL || 'http://video-worker:8000').replace(/\\/$/, '') + '/douyin/discover' }}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ source_type: $json.source_type, query_or_uid: $json.query_or_uid, count: 12 }) }}",
+        "options": {
+          "timeout": 35000
+        }
+      }
+    },
+    {
+      "id": "68567b88-b9e3-484d-a36c-48335750e0cf",
+      "name": "TT1 · Read TikTok_Queue (Dedup)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "alwaysOutputData": true,
+      "position": [
+        1100,
+        1080
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "49602180",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "fef3f869-dfe1-4185-8c86-f64f90c29c41",
+      "name": "TT1 · Pick Top 1 New Douyin Video",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        1080
+      ],
+      "parameters": {
+        "jsCode": "const src = $('TT1 · Filter Active Douyin Sources').first().json;\nconst discovered = $('TT1 · Discover Douyin Videos').first().json?.items || [];\nconst existing = $input.all().map(i => i.json).filter(r => r && r.douyin_id);\nconst seenIds = new Set(existing.map(r => String(r.douyin_id).trim()));\nconst candidates = discovered.filter(v => { const id = String(v.douyin_id || '').trim(); if (!id || seenIds.has(id)) return false; const dur = Number(v.duration_sec || 0); if (dur > 0 && (dur < src.min_sec || dur > src.max_sec)) return false; return true; }).sort((a, b) => Number(b.digg_count || 0) - Number(a.digg_count || 0));\nif (candidates.length === 0) return [];\nconst top = candidates[0];\nreturn [{ json: { douyin_url: top.douyin_url, title_hint: top.raw_title || '', category_hint: src.category || '', source_name: src.source_name, is_direct: false } }];"
+      }
+    },
+    {
+      "id": "4801687d-6a8f-466e-8f6e-bc63afb63643",
+      "name": "TT1 · Webhook Douyin Direct",
+      "webhookId": "douyin-ingest-11sport",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        1300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "douyin-ingest",
+        "authentication": "none",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "12eb024b-294b-4f70-836d-b6f5255c2a30",
+      "name": "TT1 · Parse Direct Douyin Link",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        1300
+      ],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json || {};\nconst url = String(body.douyin_url || body.url || body.text || '').trim();\nif (!url) return [];\nreturn [{ json: { douyin_url: url, title_hint: String(body.title_hint || '').trim(), category_hint: String(body.category_hint || '').trim(), source_name: String(body.source_name || 'Zalo Direct').trim(), is_direct: true } }];"
+      }
+    },
+    {
+      "id": "6207327e-2c90-4ab8-baef-3a0522123797",
+      "name": "TT1 · Prepare Process Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        1180
+      ],
+      "parameters": {
+        "jsCode": "return $input.all();"
+      }
+    },
+    {
+      "id": "d19bfa17-e5d0-4b27-8d28-1a49a9bf8eba",
+      "name": "TT1 · Process Video (VI + EN)",
+      "notes": "Why HTTP: Calls video-worker /process to download Douyin no-watermark, Whisper STT, Ollama VI+EN dub/sub, FFmpeg render.",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "position": [
+        1760,
+        1180
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.VIDEO_WORKER_URL || 'http://video-worker:8000').replace(/\\/$/, '') + '/process' }}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ douyin_url: $json.douyin_url, title_hint: $json.title_hint, category_hint: $json.category_hint, langs: ['vi', 'en'], min_score: $json.is_direct ? 1 : 6 }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      }
+    },
+    {
+      "id": "d2480e69-5d55-4dc2-885d-65b1a7b8537d",
+      "name": "TT1 · Video Processed OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        1180
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-tt1-ok",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ec64c0c8-69ec-45b2-b92d-bec4214c09b5",
+      "name": "TT1 · Read VI Video",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        1060
+      ],
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $json.outputs.vi.container_path }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "86f0e342-73f4-43e9-9fbe-eecadde8227b",
+      "name": "TT1 · Upload VI Preview (Drive)",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        2420,
+        1060
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "data",
+        "name": "={{ $('TT1 · Process Video (VI + EN)').item.json.douyin_id + '_vi.mp4' }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.GDRIVE_PREVIEW_FOLDER_ID || 'root' }}"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "viSRDyKMHsIvi1ZW",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "f74b1769-1d0b-4fa4-874a-b87b4bc4b566",
+      "name": "TT1 · Share VI Preview",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "position": [
+        2640,
+        1060
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "operation": "share",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "permissionsUi": {
+          "permissionsValues": {
+            "role": "reader",
+            "type": "anyone"
+          }
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "viSRDyKMHsIvi1ZW",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "188afdfe-92ea-4e19-84dd-6f9772124e09",
+      "name": "TT1 · Save VI Drive Link",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        1060
+      ],
+      "parameters": {
+        "jsCode": "const up = $('TT1 · Upload VI Preview (Drive)').item.json;\nconst fileId = up.id;\nconst previewUrl = up.webViewLink || `https://drive.google.com/file/d/${fileId}/view`;\nreturn [{ json: { gdrive_file_id_vi: fileId, preview_url_vi: previewUrl } }];"
+      }
+    },
+    {
+      "id": "a904cc67-f6ff-4a51-9738-122398128abc",
+      "name": "TT1 · Read EN Video",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        3080,
+        1060
+      ],
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $('TT1 · Process Video (VI + EN)').item.json.outputs.en.container_path }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "2eb21a75-0e1d-4be0-b01f-4633da9e9e34",
+      "name": "TT1 · Upload EN Preview (Drive)",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        3300,
+        1060
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "data",
+        "name": "={{ $('TT1 · Process Video (VI + EN)').item.json.douyin_id + '_en.mp4' }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.GDRIVE_PREVIEW_FOLDER_ID || 'root' }}"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "viSRDyKMHsIvi1ZW",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "e22b90fc-c4dc-463b-90e5-b0497aedc3d9",
+      "name": "TT1 · Share EN Preview",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "position": [
+        3520,
+        1060
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "operation": "share",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "permissionsUi": {
+          "permissionsValues": {
+            "role": "reader",
+            "type": "anyone"
+          }
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "viSRDyKMHsIvi1ZW",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "663612e1-6cc8-41ab-a09a-35f544c03c6e",
+      "name": "TT1 · Build TikTok_Queue Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3740,
+        1060
+      ],
+      "parameters": {
+        "jsCode": "const prep = $('TT1 · Prepare Process Payload').item.json;\nconst proc = $('TT1 · Process Video (VI + EN)').item.json;\nconst viDrive = $('TT1 · Save VI Drive Link').item.json;\nconst enUp = $('TT1 · Upload EN Preview (Drive)').item.json;\nconst gdriveEnId = enUp.id;\nconst previewEn = enUp.webViewLink || `https://drive.google.com/file/d/${gdriveEnId}/view`;\nconst nowIso = new Date().toISOString();\nconst expIso = new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString();\nreturn [{ json: { douyin_id: proc.douyin_id, douyin_url: proc.douyin_url, source_name: prep.source_name || 'Douyin', category: proc.category || 'other', raw_title: proc.raw_title || proc.title_vi || '', created_at: nowIso, duration_sec: String(proc.duration_sec || ''), score: String(proc.score || ''), score_reason: proc.score_reason || '', title_vi: proc.title_vi || '', title_en: proc.title_en || '', caption_vi: proc.caption_vi || '', caption_en: proc.caption_en || '', script_vi: proc.script_vi || '', script_en: proc.script_en || '', file_vi: proc.outputs?.vi?.container_path || '', file_en: proc.outputs?.en?.container_path || '', gdrive_file_id_vi: viDrive.gdrive_file_id_vi || '', gdrive_file_id_en: gdriveEnId || '', preview_url_vi: viDrive.preview_url_vi || '', preview_url_en: previewEn, status: 'Pending', approved_at: '', expires_at: expIso, retry_count: '0', error_message: '', tiktok_publish_id_vi: '', tiktok_publish_id_en: '', posted_at: '', view_24h: '', like_24h: '' } }];"
+      }
+    },
+    {
+      "id": "1e043132-260e-4b7e-bfaf-0ac7560b5b25",
+      "name": "TT1 · Append Pending to TikTok_Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3960,
+        1060
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "49602180",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "douyin_id": "={{ $json.douyin_id }}",
+            "douyin_url": "={{ $json.douyin_url }}",
+            "source_name": "={{ $json.source_name }}",
+            "category": "={{ $json.category }}",
+            "raw_title": "={{ $json.raw_title }}",
+            "created_at": "={{ $json.created_at }}",
+            "duration_sec": "={{ $json.duration_sec }}",
+            "score": "={{ $json.score }}",
+            "score_reason": "={{ $json.score_reason }}",
+            "title_vi": "={{ $json.title_vi }}",
+            "title_en": "={{ $json.title_en }}",
+            "caption_vi": "={{ $json.caption_vi }}",
+            "caption_en": "={{ $json.caption_en }}",
+            "script_vi": "={{ $json.script_vi }}",
+            "script_en": "={{ $json.script_en }}",
+            "file_vi": "={{ $json.file_vi }}",
+            "file_en": "={{ $json.file_en }}",
+            "gdrive_file_id_vi": "={{ $json.gdrive_file_id_vi }}",
+            "gdrive_file_id_en": "={{ $json.gdrive_file_id_en }}",
+            "preview_url_vi": "={{ $json.preview_url_vi }}",
+            "preview_url_en": "={{ $json.preview_url_en }}",
+            "status": "={{ $json.status }}",
+            "expires_at": "={{ $json.expires_at }}",
+            "retry_count": "={{ $json.retry_count }}"
+          },
+          "schema": [
+            {
+              "id": "douyin_id",
+              "displayName": "douyin_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "douyin_url",
+              "displayName": "douyin_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_name",
+              "displayName": "source_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "raw_title",
+              "displayName": "raw_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "duration_sec",
+              "displayName": "duration_sec",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score_reason",
+              "displayName": "score_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title_vi",
+              "displayName": "title_vi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title_en",
+              "displayName": "title_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "caption_vi",
+              "displayName": "caption_vi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "caption_en",
+              "displayName": "caption_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "script_vi",
+              "displayName": "script_vi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "script_en",
+              "displayName": "script_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "file_vi",
+              "displayName": "file_vi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "file_en",
+              "displayName": "file_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "gdrive_file_id_vi",
+              "displayName": "gdrive_file_id_vi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "gdrive_file_id_en",
+              "displayName": "gdrive_file_id_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "preview_url_vi",
+              "displayName": "preview_url_vi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "preview_url_en",
+              "displayName": "preview_url_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expires_at",
+              "displayName": "expires_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "retry_count",
+              "displayName": "retry_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "1171f4b8-c9c8-4939-a05c-b0188b8013db",
+      "name": "TT1 · Format Zalo TikTok Card",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        1060
+      ],
+      "parameters": {
+        "jsCode": "const r = $('TT1 · Build TikTok_Queue Row').item.json;\nconst text = [`🎬 VIDEO TIKTOK MỚI (${r.category.toUpperCase()} | ${r.score}/10 | ${r.duration_sec}s)`, `• Tiếng Việt: ${r.title_vi}`, `• English: ${r.title_en}`, '', `👀 Xem trước bản Việt (Drive): ${r.preview_url_vi}`, `👀 Xem trước bản Anh (Drive): ${r.preview_url_en}`, `🔗 Nguồn Douyin: ${r.douyin_url}`, '', `📝 Caption VI: ${String(r.caption_vi).slice(0, 220)}`, `📝 Caption EN: ${String(r.caption_en).slice(0, 220)}`, '', '👉 Nhắn \"tt list\" để xem danh sách, \"tt duyệt 1\" để đăng cả 2 kênh hoặc \"tt bỏ 1\" để loại.'].join('\\n');\nreturn [{ json: { text } }];"
+      }
+    },
+    {
+      "id": "ff88f6da-4718-44c6-8821-c521862ae6a4",
+      "name": "TT1 · Send Zalo TikTok Card",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        4400,
+        1060
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ($json.text).slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "cfec39c8-1d67-4f1e-9ada-52bc5ee785c6",
+      "name": "TT1 · Notify Zalo Video Skipped/Err",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        2200,
+        1320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('⚠️ Không xử lý được video Douyin: ' + ($json.reason || $json.error?.message || 'Lỗi không xác định')).slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "7d493a7f-7476-4e71-920e-6b9721d19521",
+      "name": "TT2 · Ghi chú WF_TT2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        1580
+      ],
+      "parameters": {
+        "content": "### WF_TT2 — Đăng video Approved lên TikTok (Official Content Posting API v2)\n1. Tự động đọc & refresh token VN/EN từ `/data/media_tmp/tiktok_tokens.json` (tạo bởi `WF_TT0 - TikTok OAuth2 Helper`).\n2. Biến `.env`: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_PUBLISH_MODE=DIRECT` (hoặc `INBOX`), `TIKTOK_PRIVACY_LEVEL=SELF_ONLY` (đổi sang `PUBLIC_TO_EVERYONE` sau khi App được TikTok Audit).",
+        "height": 150,
+        "width": 980,
+        "color": 6
+      }
+    },
+    {
+      "id": "f6dc1632-615f-4811-b73b-473547358f73",
+      "name": "TT2 · Schedule Every 30m",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        1820
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/30 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9d893b45-d2df-479d-8502-5168ea1bdf9e",
+      "name": "TT2 · Read TikTok_Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        1820
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "49602180",
+          "mode": "id"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9b9f7981-9b4f-4598-93e9-860df78c8b29",
+      "name": "TT2 · Select Top 1 Approved Video",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        1820
+      ],
+      "parameters": {
+        "jsCode": "const now = Date.now();\nconst rows = $input.all().map(i => i.json).filter(r => r && r.douyin_id);\nconst approved = rows\n  .filter(r => String(r.status || '').trim() === 'Approved')\n  .filter(r => !r.expires_at || Date.parse(r.expires_at) > now)\n  .sort((a, b) => {\n    const sa = Number(a.score || 0);\n    const sb = Number(b.score || 0);\n    if (sb !== sa) return sb - sa;\n    return (Date.parse(a.approved_at || 0) || 0) - (Date.parse(b.approved_at || 0) || 0);\n  });\n\nif (approved.length === 0) return [];\nreturn [{ json: approved[0] }];"
+      }
+    },
+    {
+      "id": "6bd26e99-b43c-4339-b282-e29802ac390d",
+      "name": "TT2 · Has Approved Video?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        1820
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-tt2-has",
+              "leftValue": "={{ $json.douyin_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "db9d07a4-3213-4152-b7ec-ddada92b6992",
+      "name": "TT2 · Lock Row (Status = Posting)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        1760
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "49602180",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "douyin_id": "={{ $json.douyin_id }}",
+            "status": "Posting"
+          },
+          "schema": [
+            {
+              "id": "douyin_id",
+              "displayName": "douyin_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "douyin_id"
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b5e59377-3a0e-43a7-b91a-4d24e01e6458",
+      "name": "TT2 · Read TikTok Tokens",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        1760
+      ],
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/data/media_tmp/tiktok_tokens.json",
+        "options": {}
+      }
+    },
+    {
+      "id": "f9fe5a00-c5d0-4ef9-baac-050a09b7723e",
+      "name": "TT2 · Parse Stored Tokens",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        1760
+      ],
+      "parameters": {
+        "jsCode": "if (!$input.first().binary?.data) {\n  throw new Error('Chưa có /data/media_tmp/tiktok_tokens.json. Hãy mở WF_TT0 đăng nhập cả 2 kênh VN và EN trước.');\n}\nconst buf = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst store = JSON.parse(buf.toString('utf8'));\nif (!store?.vn?.refresh_token || !store?.en?.refresh_token) {\n  throw new Error('Thiếu refresh_token cho kênh VN hoặc EN trong tiktok_tokens.json. Hãy chạy lại WF_TT0 cho cả ?channel=vn và ?channel=en.');\n}\nreturn [{\n  json: {\n    store,\n    vn_refresh_token: store.vn.refresh_token,\n    en_refresh_token: store.en.refresh_token,\n  }\n}];"
+      }
+    },
+    {
+      "id": "422cf49a-72f9-4777-b035-7bad9bd92bd3",
+      "name": "TT2 · Refresh VN Token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1760,
+        1760
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: Refresh TikTok VN access_token using client_key (TikTok OAuth2 non-standard field).",
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/oauth/token/",
+        "authentication": "none",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "client_key",
+              "value": "={{ $env.TIKTOK_CLIENT_KEY }}"
+            },
+            {
+              "name": "client_secret",
+              "value": "={{ $env.TIKTOK_CLIENT_SECRET }}"
+            },
+            {
+              "name": "grant_type",
+              "value": "refresh_token"
+            },
+            {
+              "name": "refresh_token",
+              "value": "={{ $('TT2 · Parse Stored Tokens').first().json.vn_refresh_token }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "04848c62-cbf6-42ab-a3e2-10feccddd841",
+      "name": "TT2 · Refresh EN Token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1980,
+        1760
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: Refresh TikTok EN access_token using client_key (TikTok OAuth2 non-standard field).",
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/oauth/token/",
+        "authentication": "none",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "client_key",
+              "value": "={{ $env.TIKTOK_CLIENT_KEY }}"
+            },
+            {
+              "name": "client_secret",
+              "value": "={{ $env.TIKTOK_CLIENT_SECRET }}"
+            },
+            {
+              "name": "grant_type",
+              "value": "refresh_token"
+            },
+            {
+              "name": "refresh_token",
+              "value": "={{ $('TT2 · Parse Stored Tokens').first().json.en_refresh_token }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "f9d555b5-e42a-448b-a3f8-d138a6d13a45",
+      "name": "TT2 · Build Refreshed Token File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        1760
+      ],
+      "parameters": {
+        "jsCode": "const prev = $('TT2 · Parse Stored Tokens').first().json.store || {};\nconst vnTok = $('TT2 · Refresh VN Token').first().json || {};\nconst enTok = $('TT2 · Refresh EN Token').first().json || {};\n\nif (!vnTok.access_token) {\n  throw new Error('Refresh TikTok VN token thất bại: ' + JSON.stringify(vnTok));\n}\nif (!enTok.access_token) {\n  throw new Error('Refresh TikTok EN token thất bại: ' + JSON.stringify(enTok));\n}\n\nconst now = Date.now();\nconst nextStore = {\n  vn: {\n    ...(prev.vn || {}),\n    channel: 'vn',\n    open_id: vnTok.open_id || prev.vn?.open_id || '',\n    access_token: vnTok.access_token,\n    refresh_token: vnTok.refresh_token || prev.vn?.refresh_token || '',\n    expires_at: new Date(now + Number(vnTok.expires_in || 86400) * 1000).toISOString(),\n    refresh_expires_at: new Date(now + Number(vnTok.refresh_expires_in || 31536000) * 1000).toISOString(),\n    scope: vnTok.scope || prev.vn?.scope || '',\n    updated_at: new Date(now).toISOString(),\n  },\n  en: {\n    ...(prev.en || {}),\n    channel: 'en',\n    open_id: enTok.open_id || prev.en?.open_id || '',\n    access_token: enTok.access_token,\n    refresh_token: enTok.refresh_token || prev.en?.refresh_token || '',\n    expires_at: new Date(now + Number(enTok.expires_in || 86400) * 1000).toISOString(),\n    refresh_expires_at: new Date(now + Number(enTok.refresh_expires_in || 31536000) * 1000).toISOString(),\n    scope: enTok.scope || prev.en?.scope || '',\n    updated_at: new Date(now).toISOString(),\n  },\n};\n\nconst bin = await this.helpers.prepareBinaryData(\n  Buffer.from(JSON.stringify(nextStore, null, 2), 'utf8'),\n  'tiktok_tokens.json',\n  'application/json'\n);\n\nreturn [{\n  json: {\n    vn_access_token: nextStore.vn.access_token,\n    en_access_token: nextStore.en.access_token,\n  },\n  binary: { data: bin },\n}];"
+      }
+    },
+    {
+      "id": "1a4eeeb8-1eac-4916-bcc3-fcdfd29aa4a9",
+      "name": "TT2 · Save Refreshed Tokens",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        2420,
+        1760
+      ],
+      "parameters": {
+        "operation": "write",
+        "fileName": "/data/media_tmp/tiktok_tokens.json",
+        "dataPropertyName": "data",
+        "options": {}
+      }
+    },
+    {
+      "id": "b31c7703-246a-42ab-9255-bd5dee003454",
+      "name": "TT2 · Read VN Video",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        1760
+      ],
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $('TT2 · Select Top 1 Approved Video').first().json.file_vi }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "73e2b5bf-af72-414a-8a42-be7966ed53fa",
+      "name": "TT2 · Prepare VN Upload Meta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        1760
+      ],
+      "parameters": {
+        "jsCode": "const row = $('TT2 · Select Top 1 Approved Video').first().json;\nconst buf = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst videoSize = buf.length;\nconst mode = String($env.TIKTOK_PUBLISH_MODE || 'DIRECT').toUpperCase();\nconst privacy = String($env.TIKTOK_PRIVACY_LEVEL || 'SELF_ONLY').toUpperCase();\nconst caption = String(row.caption_vi || row.title_vi || '11Sport Pickleball #pickleball').slice(0, 2200);\n\nconst isInbox = mode === 'INBOX';\nconst initUrl = isInbox\n  ? 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/'\n  : 'https://open.tiktokapis.com/v2/post/publish/video/init/';\n\nconst sourceInfo = {\n  source: 'FILE_UPLOAD',\n  video_size: videoSize,\n  chunk_size: videoSize,\n  total_chunk_count: 1,\n};\n\nconst initBody = isInbox\n  ? { source_info: sourceInfo }\n  : {\n      post_info: {\n        title: caption,\n        privacy_level: privacy,\n        disable_duet: false,\n        disable_comment: false,\n        disable_stitch: false,\n        video_cover_timestamp_ms: 1000,\n      },\n      source_info: sourceInfo,\n    };\n\nreturn [{\n  json: {\n    lang: 'VN',\n    video_size: videoSize,\n    content_range: `bytes 0-${videoSize - 1}/${videoSize}`,\n    init_url: initUrl,\n    init_body: initBody,\n    mode,\n  },\n  binary: $input.first().binary,\n}];"
+      }
+    },
+    {
+      "id": "cd37ab84-3720-45d7-8f62-22b9bd3343d6",
+      "name": "TT2 · TikTok VN: Init Upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3080,
+        1760
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000,
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: Official TikTok Content Posting API v2 with auto-refreshed Bearer token.",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.init_url }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('TT2 · Build Refreshed Token File').first().json.vn_access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.init_body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "170e70b8-b76b-4018-a4dd-568ed4aaaeae",
+      "name": "TT2 · Attach VN Binary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        1760
+      ],
+      "parameters": {
+        "jsCode": "const initResp = $input.first().json || {};\nconst errCode = initResp.error?.code;\nif (errCode && errCode !== 'ok') {\n  throw new Error(`TikTok VN init failed (${errCode}): ${initResp.error?.message || JSON.stringify(initResp)}`);\n}\nconst uploadUrl = initResp.data?.upload_url;\nconst publishId = initResp.data?.publish_id;\nif (!uploadUrl || !publishId) {\n  throw new Error('TikTok VN init missing upload_url/publish_id: ' + JSON.stringify(initResp));\n}\nconst metaItem = $('TT2 · Prepare VN Upload Meta').first();\nreturn [{\n  json: {\n    lang: 'VN',\n    publish_id: publishId,\n    upload_url: uploadUrl,\n    content_range: metaItem.json.content_range,\n  },\n  binary: metaItem.binary,\n}];"
+      }
+    },
+    {
+      "id": "f74dd501-dcc3-415f-8217-047aa7a9426a",
+      "name": "TT2 · TikTok VN: PUT Binary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3520,
+        1760
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: Direct PUT binary transfer to TikTok open-upload URL returned by /video/init/.",
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $json.upload_url }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "video/mp4"
+            },
+            {
+              "name": "Content-Range",
+              "value": "={{ $json.content_range }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "c07be76a-5d3b-4728-8326-4231b3fe764e",
+      "name": "TT2 · Wait 10s (VN)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3740,
+        1760
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 10,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "eabe304e-9cf0-46f9-bcbf-a1e60b8f75ac",
+      "name": "TT2 · TikTok VN: Check Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3960,
+        1760
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "notes": "Why HTTP: Poll TikTok Content Posting API v2 publish status.",
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/post/publish/status/fetch/",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('TT2 · Build Refreshed Token File').first().json.vn_access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ publish_id: $('TT2 · Attach VN Binary').first().json.publish_id }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "e630228f-ab3f-4a41-86bb-8980f3d9dc19",
+      "name": "TT2 · Read EN Video",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        4180,
+        1760
+      ],
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $('TT2 · Select Top 1 Approved Video').first().json.file_en }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "6d7928bc-ccac-460a-a043-a26f2fbe8b8a",
+      "name": "TT2 · Prepare EN Upload Meta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4400,
+        1760
+      ],
+      "parameters": {
+        "jsCode": "const row = $('TT2 · Select Top 1 Approved Video').first().json;\nconst buf = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst videoSize = buf.length;\nconst mode = String($env.TIKTOK_PUBLISH_MODE || 'DIRECT').toUpperCase();\nconst privacy = String($env.TIKTOK_PRIVACY_LEVEL || 'SELF_ONLY').toUpperCase();\nconst caption = String(row.caption_en || row.title_en || '11Sport Pickleball #pickleball').slice(0, 2200);\n\nconst isInbox = mode === 'INBOX';\nconst initUrl = isInbox\n  ? 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/'\n  : 'https://open.tiktokapis.com/v2/post/publish/video/init/';\n\nconst sourceInfo = {\n  source: 'FILE_UPLOAD',\n  video_size: videoSize,\n  chunk_size: videoSize,\n  total_chunk_count: 1,\n};\n\nconst initBody = isInbox\n  ? { source_info: sourceInfo }\n  : {\n      post_info: {\n        title: caption,\n        privacy_level: privacy,\n        disable_duet: false,\n        disable_comment: false,\n        disable_stitch: false,\n        video_cover_timestamp_ms: 1000,\n      },\n      source_info: sourceInfo,\n    };\n\nreturn [{\n  json: {\n    lang: 'EN',\n    video_size: videoSize,\n    content_range: `bytes 0-${videoSize - 1}/${videoSize}`,\n    init_url: initUrl,\n    init_body: initBody,\n    mode,\n  },\n  binary: $input.first().binary,\n}];"
+      }
+    },
+    {
+      "id": "943b4819-daf3-488b-80be-b6d00d2bea3a",
+      "name": "TT2 · TikTok EN: Init Upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        4620,
+        1760
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000,
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: Official TikTok Content Posting API v2 with auto-refreshed Bearer token.",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.init_url }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('TT2 · Build Refreshed Token File').first().json.en_access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.init_body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "021e1184-806f-4862-9994-1cbd4bdf51f1",
+      "name": "TT2 · Attach EN Binary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4840,
+        1760
+      ],
+      "parameters": {
+        "jsCode": "const initResp = $input.first().json || {};\nconst errCode = initResp.error?.code;\nif (errCode && errCode !== 'ok') {\n  throw new Error(`TikTok EN init failed (${errCode}): ${initResp.error?.message || JSON.stringify(initResp)}`);\n}\nconst uploadUrl = initResp.data?.upload_url;\nconst publishId = initResp.data?.publish_id;\nif (!uploadUrl || !publishId) {\n  throw new Error('TikTok EN init missing upload_url/publish_id: ' + JSON.stringify(initResp));\n}\nconst metaItem = $('TT2 · Prepare EN Upload Meta').first();\nreturn [{\n  json: {\n    lang: 'EN',\n    publish_id: publishId,\n    upload_url: uploadUrl,\n    content_range: metaItem.json.content_range,\n  },\n  binary: metaItem.binary,\n}];"
+      }
+    },
+    {
+      "id": "91fb4733-e335-4cc1-ab44-64348ad25ec4",
+      "name": "TT2 · TikTok EN: PUT Binary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        5060,
+        1760
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: Direct PUT binary transfer to TikTok open-upload URL returned by /video/init/.",
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $json.upload_url }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "video/mp4"
+            },
+            {
+              "name": "Content-Range",
+              "value": "={{ $json.content_range }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "98cb397b-b80a-4555-8b01-a67f1d500377",
+      "name": "TT2 · Wait 10s (EN)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        5280,
+        1760
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 10,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "42606f35-577a-4ce8-a501-24c97d9fc328",
+      "name": "TT2 · TikTok EN: Check Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        5500,
+        1760
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "notes": "Why HTTP: Poll TikTok Content Posting API v2 publish status.",
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/post/publish/status/fetch/",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('TT2 · Build Refreshed Token File').first().json.en_access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ publish_id: $('TT2 · Attach EN Binary').first().json.publish_id }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "d2996644-3974-4269-8c70-0e68de825256",
+      "name": "TT2 · Mark TikTok Posted",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        5720,
+        1760
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "49602180",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "douyin_id": "={{ $('TT2 · Select Top 1 Approved Video').first().json.douyin_id }}",
+            "status": "Posted",
+            "tiktok_publish_id_vi": "={{ $('TT2 · Attach VN Binary').first().json.publish_id }}",
+            "tiktok_publish_id_en": "={{ $('TT2 · Attach EN Binary').first().json.publish_id }}",
+            "posted_at": "={{ new Date().toISOString() }}",
+            "error_message": ""
+          },
+          "schema": [
+            {
+              "id": "douyin_id",
+              "displayName": "douyin_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tiktok_publish_id_vi",
+              "displayName": "tiktok_publish_id_vi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tiktok_publish_id_en",
+              "displayName": "tiktok_publish_id_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "posted_at",
+              "displayName": "posted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "douyin_id"
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "95b1bac4-9985-406d-aa4b-a63bfbad074a",
+      "name": "TT2 · Notify Zalo TikTok Posted",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5940,
+        1760
+      ],
+      "disabled": false,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('🎉 ĐÃ ĐĂNG TIKTOK 2 KÊNH (Việt + Anh)\\n• Video: ' + $('TT2 · Select Top 1 Approved Video').first().json.title_vi + '\\n• VN publish_id: ' + $('TT2 · Attach VN Binary').first().json.publish_id + ' (' + ($json.data?.status || $('TT2 · TikTok VN: Check Status').first().json.data?.status || 'SENT') + ')\\n• EN publish_id: ' + $('TT2 · Attach EN Binary').first().json.publish_id + ' (' + ($('TT2 · TikTok EN: Check Status').first().json.data?.status || 'SENT') + ')\\n• Chế độ: ' + ($env.TIKTOK_PUBLISH_MODE || 'DIRECT') + ' / ' + ($env.TIKTOK_PRIVACY_LEVEL || 'SELF_ONLY')).slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "b172a2ab-371f-440b-a74d-e546ac9d035f",
+      "name": "TT2 · Mark TikTok Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2860,
+        2040
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "49602180",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "douyin_id": "={{ $('TT2 · Select Top 1 Approved Video').first().json.douyin_id }}",
+            "status": "Error",
+            "error_message": "={{ $json.error?.message || $json.message || JSON.stringify($json).slice(0, 300) }}"
+          },
+          "schema": [
+            {
+              "id": "douyin_id",
+              "displayName": "douyin_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "douyin_id"
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "2b845eb8-319e-48a1-bcf0-c2118f27b7eb",
+      "name": "TT2 · Notify Zalo TikTok Error",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3100,
+        2040
+      ],
+      "disabled": false,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('🚨 LỖI ĐĂNG TIKTOK: ' + $('TT2 · Select Top 1 Approved Video').first().json.title_vi + '\\n• Chi tiết: ' + ($('TT2 · Mark TikTok Error').first().json.error_message || 'Kiểm tra credential TikTok OAuth2 trên n8n')).slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "d895211c-c0cd-4751-a02a-6d0dd6cdcee3",
+      "name": "TT3 · Ghi chú WF_TT3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        2300
+      ],
+      "parameters": {
+        "content": "### WF_TT3 — Dọn file video tạm trên ổ đĩa & Google Drive\n1. Chạy 06:45 hằng ngày: đánh dấu Expired các bài Pending/Approved quá hạn, xóa file preview trên Google Drive của bài Posted > 24h hoặc Rejected/Expired, và gọi `video-worker /cleanup`.",
+        "height": 130,
+        "width": 640,
+        "color": 4
+      }
+    },
+    {
+      "id": "5a88cd73-e870-4f5b-94da-9c95e001c26c",
+      "name": "TT3 · Schedule 06:45 VN",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        2520
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "45 6 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "308c3c20-873b-4b60-b718-891e3cf7e7c0",
+      "name": "TT3 · Read TikTok_Queue (WF_TT3)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "alwaysOutputData": true,
+      "position": [
+        440,
+        2520
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "49602180",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "26836e8a-2a9e-49de-9ae1-fdb264d2bcbf",
+      "name": "TT3 · Analyze TikTok Cleanup",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        2520
+      ],
+      "parameters": {
+        "jsCode": "const now = Date.now();\nconst DAY_MS = 24 * 60 * 60 * 1000;\nconst rows = $input.all().map(i => i.json).filter(r => r && r.douyin_id);\nconst localFiles = [];\nconst expireRows = [];\nconst driveIds = [];\nfor (const r of rows) {\n  const st = String(r.status || '').trim();\n  const expMs = Date.parse(r.expires_at || 0);\n  const postedMs = Date.parse(r.posted_at || 0);\n  if ((st === 'Pending' || st === 'Approved') && !Number.isNaN(expMs) && expMs < now) { expireRows.push(r.douyin_id); }\n  const shouldCleanMedia = st === 'Rejected' || st === 'Expired' || (st === 'Posted' && !Number.isNaN(postedMs) && (now - postedMs) > DAY_MS);\n  if (shouldCleanMedia) {\n    if (r.file_vi) localFiles.push(r.file_vi);\n    if (r.file_en) localFiles.push(r.file_en);\n    if (r.gdrive_file_id_vi) driveIds.push(r.gdrive_file_id_vi);\n    if (r.gdrive_file_id_en) driveIds.push(r.gdrive_file_id_en);\n  }\n}\nreturn [{ json: { expire_ids: expireRows, local_files: localFiles, drive_ids: driveIds } }];"
+      }
+    },
+    {
+      "id": "5fd6d298-6aff-4fe8-b044-831515fe3fac",
+      "name": "TT3 · Cleanup Local Media (Worker)",
+      "notes": "Why HTTP: Calls video-worker /cleanup to purge stale MP4 files.",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        900,
+        2520
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.VIDEO_WORKER_URL || 'http://video-worker:8000').replace(/\\/$/, '') + '/cleanup' }}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ files: $json.local_files || [], older_than_hours: 72 }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "3c081296-9132-4bb8-98e2-9cc5e588dd62",
+      "name": "TT3 · Expand Drive IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        2520
+      ],
+      "parameters": {
+        "jsCode": "const ids = $('TT3 · Analyze TikTok Cleanup').first().json.drive_ids || [];\nreturn ids.filter(Boolean).map(id => ({ json: { file_id: id } }));"
+      }
+    },
+    {
+      "id": "3fb91ea4-38e8-4088-816b-3712e3b6f75d",
+      "name": "TT3 · Delete Preview From Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "onError": "continueRegularOutput",
+      "position": [
+        1340,
+        2520
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "operation": "deleteFile",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.file_id }}"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "viSRDyKMHsIvi1ZW",
+          "name": "Google Drive account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "TT0 · Webhook Start TikTok Auth": {
+      "main": [
+        [
+          {
+            "node": "TT0 · Build TikTok Authorize URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT0 · Build TikTok Authorize URL": {
+      "main": [
+        [
+          {
+            "node": "TT0 · Redirect To TikTok Login",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT0 · Webhook TikTok Callback": {
+      "main": [
+        [
+          {
+            "node": "TT0 · Exchange Code For Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT0 · Exchange Code For Token": {
+      "main": [
+        [
+          {
+            "node": "TT0 · Read Existing Token File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TT0 · Respond Error HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT0 · Read Existing Token File": {
+      "main": [
+        [
+          {
+            "node": "TT0 · Merge & Serialize Tokens",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT0 · Merge & Serialize Tokens": {
+      "main": [
+        [
+          {
+            "node": "TT0 · Save TikTok Token File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT0 · Save TikTok Token File": {
+      "main": [
+        [
+          {
+            "node": "TT0 · Respond Callback HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT0 · Respond Callback HTML": {
+      "main": [
+        [
+          {
+            "node": "TT0 · Notify Zalo TikTok Linked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Schedule Douyin Scan": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Read Douyin_Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Read Douyin_Sources": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Filter Active Douyin Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Filter Active Douyin Sources": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Discover Douyin Videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Discover Douyin Videos": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Read TikTok_Queue (Dedup)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TT1 · Notify Zalo Video Skipped/Err",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Read TikTok_Queue (Dedup)": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Pick Top 1 New Douyin Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Pick Top 1 New Douyin Video": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Prepare Process Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Webhook Douyin Direct": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Parse Direct Douyin Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Parse Direct Douyin Link": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Prepare Process Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Prepare Process Payload": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Process Video (VI + EN)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Process Video (VI + EN)": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Video Processed OK?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TT1 · Notify Zalo Video Skipped/Err",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Video Processed OK?": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Read VI Video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TT1 · Notify Zalo Video Skipped/Err",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Read VI Video": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Upload VI Preview (Drive)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Upload VI Preview (Drive)": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Share VI Preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Share VI Preview": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Save VI Drive Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Save VI Drive Link": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Read EN Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Read EN Video": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Upload EN Preview (Drive)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Upload EN Preview (Drive)": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Share EN Preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Share EN Preview": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Build TikTok_Queue Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Build TikTok_Queue Row": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Append Pending to TikTok_Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Append Pending to TikTok_Queue": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Format Zalo TikTok Card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT1 · Format Zalo TikTok Card": {
+      "main": [
+        [
+          {
+            "node": "TT1 · Send Zalo TikTok Card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Schedule Every 30m": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Read TikTok_Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Read TikTok_Queue": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Select Top 1 Approved Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Select Top 1 Approved Video": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Has Approved Video?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Has Approved Video?": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Lock Row (Status = Posting)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "TT2 · Lock Row (Status = Posting)": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Read TikTok Tokens",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Read TikTok Tokens": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Parse Stored Tokens",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Parse Stored Tokens": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Refresh VN Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Refresh VN Token": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Refresh EN Token",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TT2 · Mark TikTok Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Refresh EN Token": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Build Refreshed Token File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TT2 · Mark TikTok Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Build Refreshed Token File": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Save Refreshed Tokens",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Save Refreshed Tokens": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Read VN Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Read VN Video": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Prepare VN Upload Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Prepare VN Upload Meta": {
+      "main": [
+        [
+          {
+            "node": "TT2 · TikTok VN: Init Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · TikTok VN: Init Upload": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Attach VN Binary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TT2 · Mark TikTok Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Attach VN Binary": {
+      "main": [
+        [
+          {
+            "node": "TT2 · TikTok VN: PUT Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · TikTok VN: PUT Binary": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Wait 10s (VN)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TT2 · Mark TikTok Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Wait 10s (VN)": {
+      "main": [
+        [
+          {
+            "node": "TT2 · TikTok VN: Check Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · TikTok VN: Check Status": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Read EN Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Read EN Video": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Prepare EN Upload Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Prepare EN Upload Meta": {
+      "main": [
+        [
+          {
+            "node": "TT2 · TikTok EN: Init Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · TikTok EN: Init Upload": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Attach EN Binary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TT2 · Mark TikTok Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Attach EN Binary": {
+      "main": [
+        [
+          {
+            "node": "TT2 · TikTok EN: PUT Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · TikTok EN: PUT Binary": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Wait 10s (EN)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TT2 · Mark TikTok Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Wait 10s (EN)": {
+      "main": [
+        [
+          {
+            "node": "TT2 · TikTok EN: Check Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · TikTok EN: Check Status": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Mark TikTok Posted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Mark TikTok Posted": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Notify Zalo TikTok Posted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT2 · Mark TikTok Error": {
+      "main": [
+        [
+          {
+            "node": "TT2 · Notify Zalo TikTok Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT3 · Schedule 06:45 VN": {
+      "main": [
+        [
+          {
+            "node": "TT3 · Read TikTok_Queue (WF_TT3)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT3 · Read TikTok_Queue (WF_TT3)": {
+      "main": [
+        [
+          {
+            "node": "TT3 · Analyze TikTok Cleanup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT3 · Analyze TikTok Cleanup": {
+      "main": [
+        [
+          {
+            "node": "TT3 · Cleanup Local Media (Worker)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT3 · Cleanup Local Media (Worker)": {
+      "main": [
+        [
+          {
+            "node": "TT3 · Expand Drive IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT3 · Expand Drive IDs": {
+      "main": [
+        [
+          {
+            "node": "TT3 · Delete Preview From Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Ho_Chi_Minh",
+    "executionOrder": "v1",
+    "errorWorkflow": "Tz4Jrns6v4od9zaF"
+  },
+  "pinData": {},
+  "tags": []
+}

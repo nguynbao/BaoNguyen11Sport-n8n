@@ -1,0 +1,562 @@
+{
+  "name": "ZALO - Lunch Bot (WF5-WF6)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "30e7d26c-5c13-4157-be14-cff0ed89d260",
+      "name": "ZL5 · Ghi chú WF5",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        0
+      ],
+      "parameters": {
+        "content": "### WF5 — Nhắc nhở hằng ngày cho nhóm Zalo (Đà Nẵng)\n• 08:30 — Chào buổi sáng, chúc team làm việc hiệu quả.\n• 11:15 — Thời tiết Đà Nẵng + AI gợi ý 3 món trưa + nhắc Đơn Nhóm GrabFood.\n• 17:30 & 21:00 — Nhắc mọi người về nhà cẩn thận (tự nhắc mang áo mưa nếu trời mưa).\n• Dùng biến riêng `ZALO_LUNCH_BOT_TOKEN` và `ZALO_LUNCH_GROUP_ID`.",
+        "height": 200,
+        "width": 820,
+        "color": 4
+      }
+    },
+    {
+      "id": "9bc6b26d-9e3a-400b-abdc-e9867042b225",
+      "name": "ZL5 · Daily 08:30, 11:15, 17:30, 21:00 VN",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        320
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 8 * * *"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "15 11 * * *"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "30 17 * * *"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 21 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cd3e7be9-8d2e-4f49-9274-1cdb41e12481",
+      "name": "ZL5 · Fetch Da Nang Weather",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [
+        460,
+        320
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.open-meteo.com/v1/forecast?latitude=16.0544&longitude=108.2022&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FHo_Chi_Minh&forecast_days=1",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "ede9d81d-d93e-48b3-9760-66d0c8b31860",
+      "name": "ZL5 · Detect Time Slot & Weather",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const data = $input.first().json || {};\nconst cur = data.current || {};\nconst daily = data.daily || {};\n\nfunction describeWmo(code) {\n  const c = Number(code);\n  if (c === 0) return 'Trời quang, nắng ráo';\n  if (c >= 1 && c <= 3) return 'Có mây';\n  if (c === 45 || c === 48) return 'Có sương mù';\n  if (c >= 51 && c <= 57) return 'Mưa phùn nhẹ';\n  if (c >= 61 && c <= 67) return 'Có mưa';\n  if (c >= 71 && c <= 77) return 'Mưa rét';\n  if (c >= 80 && c <= 82) return 'Mưa rào';\n  if (c >= 95 && c <= 99) return 'Có mưa dông';\n  return 'Thời tiết bình thường';\n}\n\nconst temp = cur.temperature_2m ?? '?';\nconst feelsLike = cur.apparent_temperature ?? temp;\nconst precip = Number(cur.precipitation ?? 0);\nconst wind = cur.wind_speed_10m ?? '?';\nconst wmoCode = Number(cur.weather_code ?? 0);\nconst wmoDesc = describeWmo(wmoCode);\nconst isRainy = precip > 0 || wmoCode >= 51;\n\nconst tempMax = Array.isArray(daily.temperature_2m_max) ? daily.temperature_2m_max[0] : '?';\nconst tempMin = Array.isArray(daily.temperature_2m_min) ? daily.temperature_2m_min[0] : '?';\nconst rainProb = Array.isArray(daily.precipitation_probability_max) ? daily.precipitation_probability_max[0] : '?';\n\nconst now = new Date();\nconst vnParts = new Intl.DateTimeFormat('en-GB', {\n  timeZone: 'Asia/Ho_Chi_Minh',\n  hour: '2-digit',\n  minute: '2-digit',\n  hour12: false\n}).formatToParts(now);\nconst hour = Number(vnParts.find(p => p.type === 'hour')?.value ?? 12);\nconst minute = Number(vnParts.find(p => p.type === 'minute')?.value ?? 0);\nconst totalMin = hour * 60 + minute;\n\nlet slot = 'lunch';\nif (totalMin < 10 * 60 + 30) slot = 'morning';\nelse if (totalMin < 14 * 60 + 30) slot = 'lunch';\nelse if (totalMin < 19 * 60 + 30) slot = 'evening';\nelse slot = 'night';\n\nconst dateStr = now.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', weekday: 'long', day: '2-digit', month: '2-digit' });\nconst weatherSummary = `${wmoDesc}, hiện tại ${temp}°C (cảm giác ${feelsLike}°C), trong ngày ${tempMin}–${tempMax}°C, xác suất mưa ${rainProb}%, lượng mưa ${precip}mm, gió ${wind} km/h.`;\n\nlet systemPrompt = '';\nif (slot === 'morning') {\n  systemPrompt = 'Bạn là trợ lý văn phòng vui vẻ của team 11Sport tại Đà Nẵng. Hãy viết lời chào buổi sáng (8h30) chào đón mọi người bắt đầu ngày làm việc tràn đầy năng lượng, kèm nhận xét ngắn về thời tiết hôm nay. Trả về ĐÚNG JSON object có key: headline (1 câu chào buổi sáng), message (2-3 câu ngắn động viên + lưu ý thời tiết nếu nắng/mưa).';\n} else if (slot === 'lunch') {\n  systemPrompt = 'Bạn là trợ lý ăn trưa vui vẻ cho team 11Sport tại Đà Nẵng. Dựa vào thời tiết hôm nay, hãy gợi ý đúng 3 món ăn trưa phổ biến, dễ đặt trên GrabFood ở Đà Nẵng (Mì Quảng, Bún chả cá, Cơm gà, Bún thịt nướng, Bún bò, Cơm tấm, Bánh canh, Cơm văn phòng, Phở...). Nếu trời nóng ưu tiên món thanh mát; nếu trời mưa/mát ưu tiên món nước nóng hổi. Trả về ĐÚNG JSON object có các key: weather_comment (1 câu ngắn), dishes (mảng đúng 3 object gồm name và reason ngắn gọn), grab_tip (1 câu ngắn rủ mở GrabFood tạo Đơn Nhóm).';\n} else if (slot === 'evening') {\n  systemPrompt = 'Bạn là trợ lý văn phòng thân thiện của team 11Sport tại Đà Nẵng. Lúc 17h30, hãy nhắc mọi người kết thúc giờ làm việc chiều, thu dọn đồ đạc và về nhà cẩn thận (nhắc mặc áo mưa nếu trời đang mưa hoặc xác suất mưa cao). Trả về ĐÚNG JSON object có key: headline (1 câu ngắn nhắc tan ca 17h30), message (2-3 câu ấm áp nhắc đi đường an toàn + lưu ý thời tiết).';\n} else {\n  systemPrompt = 'Bạn là trợ lý văn phòng thân thiện của team 11Sport tại Đà Nẵng. Lúc 21h00 tối, hãy nhắc những bạn làm ca tối nghỉ tay, kiểm tra đồ đạc/tắt thiết bị và về nhà thật cẩn thận, nghỉ ngơi sớm (nhắc mặc áo mưa/đi chậm nếu trời mưa hoặc gió). Trả về ĐÚNG JSON object có key: headline (1 câu ngắn nhắc tan ca tối 21h), message (2-3 câu ấm áp nhắc về nhà an toàn + lưu ý thời tiết).';\n}\n\nreturn [{\n  json: {\n    slot,\n    dateStr,\n    temp,\n    tempMin,\n    tempMax,\n    rainProb,\n    wmoDesc,\n    isRainy,\n    weatherSummary,\n    systemPrompt\n  }\n}];"
+      }
+    },
+    {
+      "id": "74835a41-0fc2-4d38-901b-26f2133bcab8",
+      "name": "ZL5 · Ollama AI Generate Message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [
+        940,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.OLLAMA_BASE_URL || 'http://ollama:11434').replace(/\\/$/, '') + '/api/chat' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $env.OLLAMA_MODEL || 'qwen3:14b', stream: false, think: false, format: 'json', options: { temperature: 0.7, num_ctx: 2048, num_predict: 600 }, messages: [ { role: 'system', content: $json.systemPrompt }, { role: 'user', content: `Hôm nay là ${$json.dateStr} tại Đà Nẵng. Thời tiết: ${$json.weatherSummary}` } ] }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "18727bf3-1164-4cce-99a3-a91bf511e715",
+      "name": "ZL5 · Build Zalo Reminder Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1180,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const ctx = $('ZL5 · Detect Time Slot & Weather').first().json;\nconst rawResp = $input.first().json || {};\nconst chatId = String($env.ZALO_LUNCH_GROUP_ID || '').trim();\n\nif (!chatId) {\n  throw new Error('Thiếu biến môi trường ZALO_LUNCH_GROUP_ID trong .env / docker-compose.yml');\n}\n\nlet parsed = null;\ntry {\n  const content = rawResp.message?.content || rawResp.response || '';\n  parsed = typeof content === 'string' ? JSON.parse(content) : content;\n} catch (e) {\n  parsed = null;\n}\n\nlet lines = [];\nconst weatherLine = `🌤 Đà Nẵng: ${ctx.wmoDesc}, ${ctx.temp}°C (${ctx.tempMin}–${ctx.tempMax}°C, mưa ${ctx.rainProb}%)`;\n\nif (ctx.slot === 'morning') {\n  lines = [\n    `☀️ CHÀO BUỔI SÁNG — 08:30 (${ctx.dateStr})`,\n    weatherLine,\n    '',\n    parsed?.headline || 'Chào mừng cả team đã đến giờ làm việc!',\n    parsed?.message || 'Chúc mọi người một ngày làm việc thật nhiều năng lượng, suôn sẻ và hiệu quả nhé! 💪'\n  ];\n} else if (ctx.slot === 'lunch') {\n  const dishes = Array.isArray(parsed?.dishes) && parsed.dishes.length > 0\n    ? parsed.dishes.slice(0, 3)\n    : [\n        { name: 'Cơm gà / Cơm văn phòng', reason: 'No lâu, dễ chọn nhiều món cho cả nhóm' },\n        { name: 'Mì Quảng Đà Nẵng', reason: 'Nhanh gọn, hợp khẩu vị buổi trưa' },\n        { name: 'Bún chả cá / Bún thịt nướng', reason: 'Nhẹ bụng, dễ đặt trên GrabFood' }\n      ];\n  lines = [\n    `🍱 NHẮC NHỞ ĂN TRƯA — 11:15 (${ctx.dateStr})`,\n    weatherLine,\n    parsed?.weather_comment ? `💬 ${parsed.weather_comment}` : '',\n    '',\n    '🤖 AI gợi ý 3 món trưa hôm nay:',\n    ...dishes.map((d, i) => `${i + 1}. ${d.name} — ${d.reason}`),\n    '',\n    `🛵 ${parsed?.grab_tip || 'Ai mở GrabFood tạo Đơn Nhóm (Group Order) rồi thả link vào đây cho cả team chọn món nhé!'}`\n  ];\n} else if (ctx.slot === 'evening') {\n  lines = [\n    `🌇 HẾT GIỜ LÀM CHIỀU — 17:30 (${ctx.dateStr})`,\n    weatherLine,\n    '',\n    parsed?.headline || 'Đến giờ tan ca rồi cả nhà ơi!',\n    parsed?.message || (ctx.isRainy ? 'Ngoài trời đang có mưa, mọi người nhớ mặc áo mưa và đi đường thật cẩn thận nhé! 🛵' : 'Mọi người thu dọn đồ đạc và về nhà thật cẩn thận nhé! 🏠')\n  ];\n} else {\n  lines = [\n    `🌙 TAN CA TỐI — 21:00 (${ctx.dateStr})`,\n    weatherLine,\n    '',\n    parsed?.headline || 'Đã 21h tối rồi, mọi người nghỉ tay thu dọn đồ về nhé!',\n    parsed?.message || (ctx.isRainy ? 'Trời tối lại có mưa, mọi người nhớ mặc áo mưa, chạy xe chậm và về nhà an toàn nhé! 🛵' : 'Chúc mọi người về nhà an toàn và có một buổi tối nghỉ ngơi thật ngon giấc! ✨')\n  ];\n}\n\nconst text = lines\n  .filter((l, idx, arr) => l !== '' || (idx > 0 && arr[idx - 1] !== ''))\n  .join('\\n')\n  .slice(0, 1950);\n\nreturn [{ json: { chatId, text } }];"
+      }
+    },
+    {
+      "id": "2226efb2-903f-4ebe-8074-248b2f201d79",
+      "name": "ZL5 · Send Zalo Group Reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [
+        1420,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_LUNCH_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $json.chatId, text: $json.text }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "1e3f9dca-1982-4bc0-8fca-6bcec8117676",
+      "name": "ZL6 · Ghi chú WF6",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        580
+      ],
+      "parameters": {
+        "content": "### WF6 — Tương tác nhóm Zalo (Qwen 3 14B + Live Web Search + Lịch Âm Việt Nam + Thời tiết)\n• Polling `getUpdates` mỗi 1 phút (`timeout: 55s`), chỉ nhận tin từ `ZALO_LUNCH_GROUP_ID`.\n• Tự động **Search Web trực tiếp** (Bing Search + đọc trang kết quả + Google News VN) + **Lịch Âm Dương Việt Nam** + **Thời tiết Đà Nẵng** truyền vào `qwen3:14b` để trả lời chính xác.",
+        "height": 190,
+        "width": 820,
+        "color": 4
+      }
+    },
+    {
+      "id": "7904ac53-6709-4d4e-a23e-fdd387bfe976",
+      "name": "ZL6 · Poll Every 1m",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        900
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "* * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "99bc91e8-3667-4cf7-a972-620344425f56",
+      "name": "ZL6 · Poll Zalo getUpdates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        460,
+        900
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_LUNCH_BOT_TOKEN }}/getUpdates",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ timeout: 55 }) }}",
+        "options": {
+          "timeout": 65000
+        }
+      }
+    },
+    {
+      "id": "5934b117-fffb-49a7-9134-276158ccf117",
+      "name": "ZL6 · Extract Group Mentions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        900
+      ],
+      "parameters": {
+        "jsCode": "const allowedGroupId = String($env.ZALO_LUNCH_GROUP_ID || '').trim();\nconst resp = $input.first().json || {};\nif (!resp.ok || !resp.result) return [];\n\nconst items = Array.isArray(resp.result) ? resp.result : [resp.result];\nconst out = [];\n\nfor (const it of items) {\n  const msg = it.message || it;\n  const chatId = String(msg.chat?.id || '').trim();\n  if (!chatId || (allowedGroupId && chatId !== allowedGroupId)) continue;\n  if (msg.from?.is_bot) continue;\n\n  const rawText = String(msg.text || '').trim();\n  if (!rawText) continue;\n\n  const cleanText = rawText.replace(/^@Bot\\s*trợ\\s*lí\\s*của\\s*11Sport\\s*/i, '').trim() || rawText;\n  const senderName = String(msg.from?.display_name || 'bạn').trim();\n\n  out.push({\n    json: {\n      chatId,\n      senderName,\n      userText: cleanText\n    }\n  });\n}\n\nreturn out;"
+      }
+    },
+    {
+      "id": "81bb808a-967e-4ea7-bf79-c219f7b7630e",
+      "name": "ZL6 · Fetch Da Nang Weather",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "position": [
+        940,
+        900
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.open-meteo.com/v1/forecast?latitude=16.0544&longitude=108.2022&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FHo_Chi_Minh&forecast_days=1",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "6e43e76e-8eca-46c5-81b5-abaa61094b85",
+      "name": "ZL6 · Search Web (Bing RSS)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        1160,
+        900
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://www.bing.com/search?q=' + encodeURIComponent($('ZL6 · Extract Group Mentions').first().json.userText) + '&format=rss' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "bingXml"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "21acfc85-b64f-4e32-8fa1-c5a0219be7f9",
+      "name": "ZL6 · Parse Search Snippets & Top Link",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        900
+      ],
+      "parameters": {
+        "jsCode": "const xml = String($input.first()?.json?.bingXml || '');\nconst itemRegex = /<item>([\\s\\S]*?)<\\/item>/gi;\nconst snippets = [];\nlet topUrl = '';\nlet m;\nwhile ((m = itemRegex.exec(xml)) !== null && snippets.length < 5) {\n  const block = m[1];\n  const title = (block.match(/<title>([\\s\\S]*?)<\\/title>/i)?.[1] || '').replace(/<!\\[CDATA\\[|\\]\\]>/g, '').trim();\n  const link = (block.match(/<link>([\\s\\S]*?)<\\/link>/i)?.[1] || '').trim();\n  const desc = (block.match(/<description>([\\s\\S]*?)<\\/description>/i)?.[1] || '')\n    .replace(/<!\\[CDATA\\[|\\]\\]>/g, '')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n  if (title || desc) {\n    snippets.push(`- ${title}: ${desc} (${link})`);\n    if (!topUrl && link && /^https?:\\/\\//i.test(link) && !/facebook\\.com|youtube\\.com/i.test(link)) {\n      topUrl = link;\n    }\n  }\n}\nreturn [{\n  json: {\n    searchSnippets: snippets.join('\\n'),\n    topUrl: topUrl || 'https://news.google.com/rss?hl=vi&gl=VN&ceid=VN:vi'\n  }\n}];"
+      }
+    },
+    {
+      "id": "6227c8a7-f2ac-44e0-a4cd-3bb20d99aad8",
+      "name": "ZL6 · Fetch Top Web Page Content",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        1600,
+        900
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.topUrl }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 7000,
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "pageHtml"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "5e9f5c75-fc21-429e-83a6-ea07d80a7bbb",
+      "name": "ZL6 · Build Context (Time, Lunar, Weather & Web)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1820,
+        900
+      ],
+      "parameters": {
+        "jsCode": "const mentions = $('ZL6 · Extract Group Mentions').all();\nconst weatherData = $('ZL6 · Fetch Da Nang Weather').first()?.json || {};\nconst searchInfo = $('ZL6 · Parse Search Snippets & Top Link').first()?.json || {};\nconst rawPageHtml = String($input.first()?.json?.pageHtml || '');\n\nconst cur = weatherData.current || {};\nconst daily = weatherData.daily || {};\n\nfunction describeWmo(code) {\n  const c = Number(code);\n  if (c === 0) return 'Trời quang, nắng ráo';\n  if (c >= 1 && c <= 3) return 'Có mây';\n  if (c === 45 || c === 48) return 'Có sương mù';\n  if (c >= 51 && c <= 57) return 'Mưa phùn nhẹ';\n  if (c >= 61 && c <= 67) return 'Có mưa';\n  if (c >= 71 && c <= 77) return 'Mưa rét';\n  if (c >= 80 && c <= 82) return 'Mưa rào';\n  if (c >= 95 && c <= 99) return 'Có mưa dông';\n  return 'Không rõ';\n}\n\nlet weatherSummary = 'Không lấy được dữ liệu thời tiết hiện tại.';\nif (cur.temperature_2m !== undefined) {\n  const temp = cur.temperature_2m;\n  const feelsLike = cur.apparent_temperature ?? temp;\n  const precip = Number(cur.precipitation ?? 0);\n  const wind = cur.wind_speed_10m ?? '?';\n  const wmoDesc = describeWmo(cur.weather_code);\n  const tempMax = Array.isArray(daily.temperature_2m_max) ? daily.temperature_2m_max[0] : '?';\n  const tempMin = Array.isArray(daily.temperature_2m_min) ? daily.temperature_2m_min[0] : '?';\n  const rainProb = Array.isArray(daily.precipitation_probability_max) ? daily.precipitation_probability_max[0] : '?';\n  weatherSummary = `${wmoDesc}, hiện tại ${temp}°C (cảm giác ${feelsLike}°C), trong ngày ${tempMin}–${tempMax}°C, xác suất mưa ${rainProb}%, lượng mưa ${precip}mm, gió ${wind} km/h.`;\n}\n\nconst now = new Date();\nconst dateTimeVN = now.toLocaleString('vi-VN', {\n  timeZone: 'Asia/Ho_Chi_Minh',\n  weekday: 'long',\n  year: 'numeric',\n  month: '2-digit',\n  day: '2-digit',\n  hour: '2-digit',\n  minute: '2-digit',\n  hour12: false\n});\n\n// Lịch Âm hôm nay\nlet lunarToday = '';\ntry {\n  const lParts = new Intl.DateTimeFormat('en-US-u-ca-chinese', {\n    timeZone: 'Asia/Ho_Chi_Minh',\n    day: 'numeric',\n    month: 'numeric',\n    year: 'numeric'\n  }).formatToParts(now);\n  const ld = lParts.find(p => p.type === 'day')?.value || '?';\n  const lm = lParts.find(p => p.type === 'month')?.value || '?';\n  lunarToday = `Ngày ${ld} tháng ${lm} Âm lịch`;\n} catch (e) {\n  lunarToday = 'Không rõ';\n}\n\n// Lịch Tết Nguyên Đán Việt Nam chuẩn (UTC+7)\nconst vnCalendarFacts = [\n  `- Hôm nay Dương lịch: ${dateTimeVN} (Âm lịch hôm nay: ${lunarToday})`,\n  '- Tết Nguyên Đán 2026 (Bính Ngọ): Mùng 1 Tết Âm lịch là Thứ Ba, ngày 17/02/2026 Dương lịch.',\n  '- Tết Nguyên Đán 2027 (Đinh Mùi): Mùng 1 Tết Âm lịch là Thứ Bảy, ngày 06/02/2027 Dương lịch (Giao thừa 30 Tết là Thứ Sáu 05/02/2027; Mùng 2 Tết là 07/02/2027; Mùng 3 Tết là 08/02/2027).',\n  '- Tết Nguyên Đán 2028 (Mậu Thân): Mùng 1 Tết Âm lịch là Thứ Tư, ngày 26/01/2028 Dương lịch.',\n  '- Tết Nguyên Đán 2029 (Kỷ Dậu): Mùng 1 Tết Âm lịch là Thứ Ba, ngày 13/02/2029 Dương lịch.'\n].join('\\n');\n\n// Làm sạch nội dung trang web top 1\nconst cleanPageText = rawPageHtml\n  .replace(/<(script|style|noscript|svg|nav|footer|header)[^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;|&#160;/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim()\n  .slice(0, 1800);\n\nconst webContext = [\n  searchInfo.searchSnippets ? `Kết quả tìm kiếm Bing:\\n${searchInfo.searchSnippets}` : '',\n  cleanPageText ? `Trích xuất nội dung trang đầu tiên (${searchInfo.topUrl}):\\n${cleanPageText}` : ''\n].filter(Boolean).join('\\n\\n');\n\nreturn mentions.map(m => ({\n  json: {\n    chatId: m.json.chatId,\n    senderName: m.json.senderName,\n    userText: m.json.userText,\n    dateTimeVN,\n    lunarToday,\n    vnCalendarFacts,\n    weatherSummary,\n    webContext: webContext || 'Không có kết quả tìm kiếm web bổ sung.'\n  }\n}));"
+      }
+    },
+    {
+      "id": "435b051a-f1f6-4a62-aa78-0246ec3599fe",
+      "name": "ZL6 · Ollama AI Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        2040,
+        900
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.OLLAMA_BASE_URL || 'http://ollama:11434').replace(/\\/$/, '') + '/api/chat' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $env.OLLAMA_MODEL || 'qwen3:14b', stream: false, think: false, options: { temperature: 0.3, num_ctx: 4096, num_predict: 600 }, messages: [ { role: 'system', content: 'Bạn là \"Bot trợ lí của 11Sport\" trong nhóm chat văn phòng tại Đà Nẵng. Hãy trả lời ngắn gọn (2-5 câu), tự nhiên, thân thiện và CHÍNH XÁC bằng tiếng Việt.\\nQUY TẮC BẮT BUỘC:\\n1. Luôn ưu tiên sử dụng thông tin trong [Lịch & Thời gian thực tế], [Thời tiết Đà Nẵng] và [Kết quả tra cứu Web trực tiếp] bên dưới để trả lời.\\n2. Tuyệt đối KHÔNG tự bịa ngày tháng hoặc số liệu trái với dữ liệu đã cung cấp ở trên.\\n3. Không dùng ký hiệu markdown như ** vì Zalo hiển thị nguyên dấu sao.' }, { role: 'user', content: `[Lịch & Thời gian thực tế tại Việt Nam]\\n${$json.vnCalendarFacts}\\n\\n[Thời tiết Đà Nẵng hiện tại]\\n${$json.weatherSummary}\\n\\n[Kết quả tra cứu Web trực tiếp cho câu hỏi]\\n${$json.webContext}\\n\\n---\\n${$json.senderName} hỏi: ${$json.userText}` } ] }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "9208f690-2657-4252-aa5e-518215f3ddd8",
+      "name": "ZL6 · Build Reply Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2260,
+        900
+      ],
+      "parameters": {
+        "jsCode": "const req = $('ZL6 · Extract Group Mentions').item.json;\nconst resp = $input.item.json || {};\nconst rawReply = String(resp.message?.content || resp.response || '')\n  .replace(/<think>[\\s\\S]*?<\\/think>/gi, '')\n  .replace(/\\*\\*/g, '')\n  .trim();\nconst reply = rawReply || 'Mình đã nhận được tin nhắn nhưng hiện chưa xử lý được, bạn thử hỏi lại nhé!';\n\nconst text = `💬 ${req.senderName}: ${reply}`.slice(0, 1950);\n\nreturn [{\n  json: {\n    chatId: req.chatId,\n    text\n  }\n}];"
+      }
+    },
+    {
+      "id": "76edb7f8-cbc8-4330-88bd-e8d95601320b",
+      "name": "ZL6 · Send Zalo Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        2480,
+        900
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_LUNCH_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $json.chatId, text: $json.text }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "ZL5 · Daily 08:30, 11:15, 17:30, 21:00 VN": {
+      "main": [
+        [
+          {
+            "node": "ZL5 · Fetch Da Nang Weather",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZL5 · Fetch Da Nang Weather": {
+      "main": [
+        [
+          {
+            "node": "ZL5 · Detect Time Slot & Weather",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZL5 · Detect Time Slot & Weather": {
+      "main": [
+        [
+          {
+            "node": "ZL5 · Ollama AI Generate Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZL5 · Ollama AI Generate Message": {
+      "main": [
+        [
+          {
+            "node": "ZL5 · Build Zalo Reminder Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZL5 · Build Zalo Reminder Message": {
+      "main": [
+        [
+          {
+            "node": "ZL5 · Send Zalo Group Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZL6 · Poll Every 1m": {
+      "main": [
+        [
+          {
+            "node": "ZL6 · Poll Zalo getUpdates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZL6 · Poll Zalo getUpdates": {
+      "main": [
+        [
+          {
+            "node": "ZL6 · Extract Group Mentions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZL6 · Extract Group Mentions": {
+      "main": [
+        [
+          {
+            "node": "ZL6 · Fetch Da Nang Weather",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZL6 · Fetch Da Nang Weather": {
+      "main": [
+        [
+          {
+            "node": "ZL6 · Search Web (Bing RSS)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZL6 · Search Web (Bing RSS)": {
+      "main": [
+        [
+          {
+            "node": "ZL6 · Parse Search Snippets & Top Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZL6 · Parse Search Snippets & Top Link": {
+      "main": [
+        [
+          {
+            "node": "ZL6 · Fetch Top Web Page Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZL6 · Fetch Top Web Page Content": {
+      "main": [
+        [
+          {
+            "node": "ZL6 · Build Context (Time, Lunar, Weather & Web)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZL6 · Build Context (Time, Lunar, Weather & Web)": {
+      "main": [
+        [
+          {
+            "node": "ZL6 · Ollama AI Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZL6 · Ollama AI Reply": {
+      "main": [
+        [
+          {
+            "node": "ZL6 · Build Reply Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZL6 · Build Reply Payload": {
+      "main": [
+        [
+          {
+            "node": "ZL6 · Send Zalo Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Ho_Chi_Minh",
+    "executionOrder": "v1",
+    "errorWorkflow": "Tz4Jrns6v4od9zaF"
+  },
+  "pinData": {},
+  "tags": []
+}
