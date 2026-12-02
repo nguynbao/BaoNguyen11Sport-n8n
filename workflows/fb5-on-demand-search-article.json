@@ -1,0 +1,1419 @@
+{
+  "name": "FB5 - On-demand Search Article",
+  "nodes": [
+    {
+      "id": "ce045d43-e763-50d5-a546-5be4da9f35d9",
+      "name": "Ghi chú FB5",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        40
+      ],
+      "parameters": {
+        "width": 760,
+        "height": 200,
+        "content": "## FB5 · Tìm bài theo yêu cầu (Zalo)\nZalo: `tìm bài: <chủ đề>` → FB4 gọi webhook `/webhook/fb-search-article` → tìm Bing → lọc trùng với Content_Queue → tải trang → chọn 1 bài tốt nhất → Ollama viết caption song ngữ → ghi Content_Queue (`Pending`, xếp hàng như thường) → gửi thẻ duyệt về Zalo.\nDuyệt bằng lệnh Zalo như thường (`duyệt`, `bỏ`, `list`)."
+      }
+    },
+    {
+      "id": "d9816e7d-c7fa-52ea-aa05-bc1b267ab938",
+      "name": "Webhook Search Article",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "1ea3b937-6e9f-5843-bd21-20fc9a32d565",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fb-search-article",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "777d3815-646e-54e9-9684-84af99f0b96b",
+      "name": "Build Search Queries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json || {};\nlet q = String(body.query || '').replace(/\\s+/g, ' ').trim().slice(0, 200);\n// Cờ \"tạo ảnh\" ở cuối câu lệnh: bot sẽ tự tạo ảnh AI thay vì lấy ảnh của bài báo\nlet wantImage = '';\nconst genRe = /[\\s,;|\\-–]*(?:t[uự]\\s*)?(?:t[aạ]o|sinh|gen)\\s*[aả]nh(?:\\s*ai)?\\s*$/i;\nif (genRe.test(q)) { wantImage = 'generate'; q = q.replace(genRe, '').trim(); }\nif (!q) throw new Error('Thiếu chủ đề tìm bài (query rỗng)');\nconst strip = s => String(s || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();\nconst STOP = new Set(['ve','cua','nha','va','la','cho','bai','tim','the','of','and','moi','new','mot','cac','nhung','co','san','pham','pickleball','pickle','ra','mat']);\nconst withPb = t => (/pickle/i.test(t) ? t : t + ' pickleball');\nconst variants = [...new Set([withPb(q), q])].slice(0, 2);\nconst toks = t => [...new Set(strip(t).replace(/[^a-z0-9\\s]/g, ' ').split(/\\s+/).filter(x => x.length >= 2 && !STOP.has(x)))];\nreturn variants.map(v => ({ json: { query: q, search_query: v, tokens: toks(v), want_image: wantImage } }));"
+      },
+      "notes": "Why Code: tách query + sinh biến thể tìm kiếm, không có node native tương ứng.",
+      "notesInFlow": false
+    },
+    {
+      "id": "f4f02604-eb20-56d6-86af-5e6a6fefb406",
+      "name": "Search Web (Bing RSS)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 8,
+      "waitBetweenTries": 1000,
+      "notes": "Why HTTP: Bing RSS không có node riêng (cùng cách ZL6 dùng).",
+      "notesInFlow": false,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://www.bing.com/news/search?q=' + encodeURIComponent($json.search_query) + '&format=rss' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "bingXml"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "35576ee3-0c0b-5096-8fd2-a28c7a11b2ef",
+      "name": "Parse & Rank Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const q = String($('Build Search Queries').first().json.query || '');\nconst strip = s => String(s || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();\nconst variants = $('Build Search Queries').all().map(i => i.json);\nconst BLOCK = /(^|\\.)(facebook|youtube|youtu|tiktok|instagram|pinterest|twitter|x|zalo|shopee|lazada|tiki|amazon|ebay|bing|google)\\.[a-z.]+$/i;\nconst DROP = /^(utm_|fbclid|gclid|mc_|ref$|igshid$)/i;\n\nfunction normUrl(raw) {\n  const m = String(raw || '').trim().match(/^(https?:\\/\\/)([^\\/?#]+)([^?#]*)(\\?[^#]*)?/i);\n  if (!m) return null;\n  const host = m[2].toLowerCase().replace(/^www\\./, '');\n  const kept = m[4] ? m[4].slice(1).split('&').filter(p => p && !DROP.test(p.split('=')[0])) : [];\n  return { url: (m[1].toLowerCase() + host + (m[3] || '') + (kept.length ? '?' + kept.join('&') : '')).replace(/\\/$/, ''), host };\n}\nconst clean = s => String(s || '').replace(/<!\\[CDATA\\[|\\]\\]>/g, '').replace(/<[^>]+>/g, ' ')\n  .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\\d+);/g, (_, d) => String.fromCodePoint(Number(d)))\n  .replace(/&amp;/g, '&').replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\").replace(/&lt;/g, '<').replace(/&gt;/g, '>')\n  .replace(/\\s+/g, ' ').trim();\nconst realUrl = l => { const m = String(l).match(/[?&]url=([^&]+)/); if (!m) return l; try { return decodeURIComponent(m[1]); } catch (e) { return l; } };\n\nconst seen = new Set();\nconst out = [];\nlet vi = -1;\nfor (const it of $input.all()) {\n  vi++;\n  const tokens = (variants[vi] && variants[vi].tokens) || [];\n  const xml = String(it.json.bingXml || '');\n  const re = /<item>([\\s\\S]*?)<\\/item>/gi;\n  let m;\n  while ((m = re.exec(xml)) !== null) {\n    const b = m[1];\n    const title = clean((b.match(/<title>([\\s\\S]*?)<\\/title>/i) || [])[1]);\n    const link = realUrl(clean((b.match(/<link>([\\s\\S]*?)<\\/link>/i) || [])[1]));\n    const desc = clean((b.match(/<description>([\\s\\S]*?)<\\/description>/i) || [])[1]);\n    const pub = clean((b.match(/<pubDate>([\\s\\S]*?)<\\/pubDate>/i) || [])[1]);\n    const n = normUrl(link);\n    if (!n || BLOCK.test(n.host) || seen.has(n.url)) continue;\n    if (!/pickle/i.test((variants[vi] && variants[vi].search_query) || '') && !/pickle/i.test(strip(title + ' ' + desc + ' ' + n.url))) continue;\n    seen.add(n.url);\n    const hay = strip(title + ' ' + desc);\n    const hit = tokens.filter(t => hay.includes(t)).length;\n    const titleHit = tokens.filter(t => strip(title).includes(t)).length;\n    const ageDays = pub && !Number.isNaN(Date.parse(pub)) ? (Date.now() - Date.parse(pub)) / 86400000 : 999;\n    const rel = (tokens.length ? (hit + titleHit) / (tokens.length * 2) : 0.5) + (ageDays < 14 ? 0.3 : ageDays < 60 ? 0.15 : 0);\n    out.push({ json: { source_url: n.url, source_name: n.host, raw_title: title, snippet: desc, published_at: pub, rel } });\n  }\n}\nout.sort((a, b) => b.json.rel - a.json.rel);\nconst top = out.filter(x => x.json.rel >= 0.3).slice(0, 8);\nreturn top.length ? top : [{ json: { _no_result: true, query: q } }];"
+      },
+      "notes": "Why Code: parse RSS XML + xếp hạng theo độ liên quan.",
+      "notesInFlow": false
+    },
+    {
+      "id": "1aade0fa-1a49-50ca-aee6-ed863e44969f",
+      "name": "Read Content_Queue (All Status)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "alwaysOutputData": true,
+      "position": [
+        960,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "55e33660-9991-5cc7-b1d6-89dd6c83e8c2",
+      "name": "Filter Duplicates & Pick Top 3",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const q = String($('Build Search Queries').first().json.query || '');\nconst cands = $('Parse & Rank Results').all().map(i => i.json);\nif (cands.length === 1 && cands[0]._no_result) return [{ json: { flag: 'none', query: q, reason: 'Không có kết quả tìm kiếm phù hợp.' } }];\n\nconst normT = s => String(s || '').replace(/\\s+-\\s+[^-]{2,50}$/, '').toLowerCase().replace(/[^\\p{L}\\p{N}\\s]/gu, ' ').replace(/\\s+/g, ' ').trim();\nconst normU = u => String(u || '').trim().toLowerCase().replace(/^https?:\\/\\/(www\\.)?/, '').replace(/[?#].*$/, '').replace(/\\/$/, '');\nconst rows = $input.all().map(i => i.json).filter(r => r && (r.source_url || r.raw_title));\nconst urls = new Set(rows.map(r => normU(r.source_url)));\nconst titles = new Set(rows.map(r => normT(r.raw_title)).filter(Boolean));\n\nconst fresh = cands.filter(c => !urls.has(normU(c.source_url)) && !titles.has(normT(c.raw_title))).slice(0, 3);\nif (!fresh.length) return [{ json: { flag: 'none', query: q, reason: 'Tất cả bài tìm được đều đã có trong hàng đợi/đã đăng.' } }];\nreturn fresh.map(c => ({ json: { flag: 'ok', query: q, ...c } }));"
+      },
+      "notes": "Why Code: so khớp trùng URL/tiêu đề với Content_Queue.",
+      "notesInFlow": false
+    },
+    {
+      "id": "6a096f75-7d1e-551f-b14a-8da31035e4e2",
+      "name": "Has Candidate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6dbd3d55-fb3b-56f0-a462-f1663aa563ac",
+              "leftValue": "={{ $json.flag }}",
+              "rightValue": "ok",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "dce950e2-439b-52d7-9ad7-52ba15ca18c3",
+      "name": "Reply Zalo No Result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        520
+      ],
+      "notes": "Why HTTP: Zalo Bot API.",
+      "notesInFlow": false,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('🔎 Không tìm được bài phù hợp cho: \"' + $json.query + '\"\\n' + $json.reason + '\\nThử đổi từ khóa (ví dụ thêm tên hãng/tên sản phẩm bằng tiếng Anh) rồi gửi lại \"tìm bài: ...\".').slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "0aa3d1d1-f644-52c1-9f59-61b7992ae8ec",
+      "name": "Fetch Candidate Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        180
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Why HTTP: tải HTML trang bài viết.",
+      "notesInFlow": false,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.source_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "pageHtml"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "3c32b44d-8a4b-596b-9c47-fcd2baf9f775",
+      "name": "Select 1 Candidate to Generate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        180
+      ],
+      "parameters": {
+        "jsCode": "// Chọn 1 bài tốt nhất trong tối đa 3 ứng viên đã tải trang\nconst q = String($('Build Search Queries').first().json.query || '');\nconst cands = $('Filter Duplicates & Pick Top 3').all().map(i => i.json);\nconst pages = $input.all();\nconst strip = s => String(s || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();\nconst tokens = [...new Set($('Build Search Queries').all().flatMap(i => i.json.tokens || []))];\nconst NAMED = { nbsp: 160, amp: 38, quot: 34, apos: 39, lt: 60, gt: 62, ndash: 8211, mdash: 8212, lsquo: 8216, rsquo: 8217, ldquo: 8220, rdquo: 8221, hellip: 8230, bull: 8226 };\n'Agrave,Aacute,Acirc,Atilde,Auml,Aring,AElig,Ccedil,Egrave,Eacute,Ecirc,Euml,Igrave,Iacute,Icirc,Iuml,ETH,Ntilde,Ograve,Oacute,Ocirc,Otilde,Ouml,times,Oslash,Ugrave,Uacute,Ucirc,Uuml,Yacute,THORN,szlig,agrave,aacute,acirc,atilde,auml,aring,aelig,ccedil,egrave,eacute,ecirc,euml,igrave,iacute,icirc,iuml,eth,ntilde,ograve,oacute,ocirc,otilde,ouml,divide,oslash,ugrave,uacute,ucirc,uuml,yacute,thorn,yuml'.split(',').forEach((n, i) => { NAMED[n] = 0xC0 + i; });\nconst ent = s => String(s || '')\n  .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))\n  .replace(/&#(\\d+);/g, (_, d) => String.fromCodePoint(Number(d)))\n  .replace(/&([a-zA-Z]+);/g, (m, n) => (NAMED[n] ? String.fromCodePoint(NAMED[n]) : m));\nfunction ageDaysOf(iso) { const t = Date.parse(iso); return Number.isNaN(t) ? null : (Date.now() - t) / 86400000; }\n\nfunction extract(html) {\n  html = String(html || '');\n  if (html.length < 500) return { text: '', title: '', pub: '', img: '' };\n  const ogRaw = (html.match(/<meta[^>]+property=[\"']og:image[\"'][^>]+content=[\"']([^\"']+)/i)\n    || html.match(/<meta[^>]+content=[\"']([^\"']+)[\"'][^>]+property=[\"']og:image[\"']/i)\n    || html.match(/<meta[^>]+name=[\"']twitter:image[\"'][^>]+content=[\"']([^\"']+)/i) || [])[1] || '';\n  const img = ent(ogRaw).trim();\n  const title = ent((html.match(/<meta[^>]+property=[\"']og:title[\"'][^>]+content=[\"']([^\"']+)/i) || html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i) || [])[1] || '').trim();\n  const pub = (html.match(/<meta[^>]+(?:article:published_time|datePublished)[\"'][^>]+content=[\"']([^\"']+)/i) || [])[1] || '';\n  const art = html.match(/<article[^>]*>([\\s\\S]*?)<\\/article>/i) || html.match(/<main[^>]*>([\\s\\S]*?)<\\/main>/i);\n  const target = (art ? art[1] : html).replace(/<(script|style|nav|footer|aside)[^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ');\n  const paras = [];\n  const re = /<(p|h2|h3|li|blockquote)[^>]*>([\\s\\S]*?)<\\/\\1>/gi;\n  let m;\n  while ((m = re.exec(target)) !== null) {\n    const t = ent(m[2].replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' ').trim();\n    if (t.length >= 35 && !/cookie|privacy policy|subscribe|newsletter|all rights reserved|đăng ký nhận/i.test(t)) paras.push(t);\n  }\n  return { text: paras.join('\\n\\n').slice(0, 7500), title, pub, img };\n}\n\nlet best = null;\nconst scores = [];\ncands.forEach((c, i) => {\n  const pg = pages[i] ? extract(pages[i].json.pageHtml) : { text: '', title: '', pub: '', img: '' };\n  const body = pg.text.length >= 400 ? pg.text : '';\n  const hay = strip((pg.title || c.raw_title) + ' ' + c.snippet + ' ' + body.slice(0, 3000));\n  const hit = tokens.length ? tokens.filter(t => hay.includes(t)).length / tokens.length : 0.5;\n  const age = ageDaysOf(pg.pub || c.published_at);\n  const recency = age === null ? 0 : (age <= 30 ? 3 : age <= 150 ? 2.5 : age <= 365 ? 1 : 0);\n  const score = hit * 5 + Math.min(body.length / 2000, 1.5) + (body ? 1 : 0) + c.rel + recency;\n  const cand = { c, pg, body, score };\n  scores.push(`${i}:${Math.round(score * 100) / 100}|hit=${Math.round(hit * 100) / 100}|body=${body.length}|age=${age === null ? 'na' : Math.round(age)}|rel=${Math.round(c.rel * 100) / 100}`);\n  if (!best || score > best.score) best = cand;\n});\n\nconst c = best.c;\nconst wantGen = $('Build Search Queries').first().json.want_image === 'generate';\nlet imgUrl = String(best.pg.img || '').trim();\nif (imgUrl.startsWith('//')) imgUrl = 'https:' + imgUrl;\nelse if (imgUrl.startsWith('/')) { try { imgUrl = new URL(c.source_url).origin + imgUrl; } catch (e) { imgUrl = ''; } }\nif (!/^https?:\\/\\//i.test(imgUrl)) imgUrl = '';\nconst header = `[Chủ shop yêu cầu tìm bài về: \"${q}\". Chỉ viết dựa trên nội dung nguồn bên dưới.]`;\nlet content = best.body;\nif (!content) content = `(Chỉ có đoạn tóm tắt từ kết quả tìm kiếm, KHÔNG tải được toàn văn — thiếu dữ liệu, hãy chấm điểm thấp nếu không đủ chi tiết.)\\n${c.raw_title}\\n${c.snippet}`;\nlet pubIso = '';\nconst pubRaw = best.pg.pub || c.published_at;\nif (pubRaw && !Number.isNaN(Date.parse(pubRaw))) pubIso = new Date(Date.parse(pubRaw)).toISOString();\nreturn [{ json: {\n  flag: 'ok',\n  query: q,\n  source_url: c.source_url,\n  source_name: c.source_name,\n  raw_title: (best.pg.title || c.raw_title || '').slice(0, 300),\n  raw_excerpt: (best.body || c.snippet || '').slice(0, 800),\n  raw_content: (header + '\\n\\n' + content).slice(0, 8000),\n  published_at: pubIso || 'không rõ',\n  allow_image: (wantGen || !imgUrl) ? 'N' : 'Y',\n  image_url: wantGen ? '' : imgUrl,\n  want_image: wantGen ? 'generate' : '',\n  _scores: scores.join(' ; '),\n} }];"
+      },
+      "notes": "Why Code: trích nội dung + chọn bài tốt nhất; giữ tên này vì Prepare Content_Queue Row tham chiếu.",
+      "notesInFlow": false
+    },
+    {
+      "id": "8cd4e1a3-63fe-578c-9cc4-8fec622aca34",
+      "name": "Ollama AI Score & Edit (JSON)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        2160,
+        180
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.OLLAMA_BASE_URL || 'http://ollama:11434').replace(/\\/$/, '') + '/api/chat' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $env.OLLAMA_MODEL || 'qwen3:14b', stream: false, think: false, format: 'json', options: { temperature: 0.45, num_ctx: 6144, num_predict: 2400 }, messages: [ { role: 'system', content: \"# VAI TR\\u00d2\\nB\\u1ea1n l\\u00e0 bi\\u00ean t\\u1eadp vi\\u00ean n\\u1ed9i dung c\\u1ee7a 11 SPORT, m\\u1ed9t shop Pickleball t\\u1ea1i \\u0110\\u00e0 N\\u1eb5ng.\\nNhi\\u1ec7m v\\u1ee5: bi\\u1ebfn n\\u1ed9i dung ngu\\u1ed3n (b\\u00e0i b\\u00e1o, video, tin t\\u1ee9c, th\\u00f4ng tin s\\u1ea3n ph\\u1ea9m, s\\u1ef1 ki\\u1ec7n...) th\\u00e0nh caption m\\u1ea1ng x\\u00e3 h\\u1ed9i song ng\\u1eef Vi\\u1ec7t - Anh, h\\u1eefu \\u00edch cho ng\\u01b0\\u1eddi ch\\u01a1i Pickleball t\\u1ea1i Vi\\u1ec7t Nam, v\\u00e0 mang gi\\u1ecdng c\\u1ee7a m\\u1ed9t shop c\\u00f3 kinh nghi\\u1ec7m th\\u1eadt.\\n\\n# TH\\u00d4NG TIN TH\\u01af\\u01a0NG HI\\u1ec6U\\n- T\\u00ean: 11 SPORT \\u2013 Pickleball Shop\\n- \\u0110\\u1ecba ch\\u1ec9: 24 T\\u1ed1 H\\u1eefu, \\u0110\\u00e0 N\\u1eb5ng\\n- Hotline: 076 576 3456\\n- Gi\\u1edd m\\u1edf c\\u1eeda: 08:30 \\u2013 21:00\\n- \\u0110\\u1ed1i t\\u01b0\\u1ee3ng: ng\\u01b0\\u1eddi ch\\u01a1i Pickleball t\\u1eeb m\\u1edbi b\\u1eaft \\u0111\\u1ea7u \\u0111\\u1ebfn trung c\\u1ea5p, ch\\u1ee7 y\\u1ebfu \\u1edf \\u0110\\u00e0 N\\u1eb5ng v\\u00e0 Vi\\u1ec7t Nam\\n- Gi\\u1ecdng v\\u0103n: th\\u00e2n thi\\u1ec7n, g\\u1ea7n g\\u0169i nh\\u01b0 ng\\u01b0\\u1eddi ch\\u01a1i n\\u00f3i chuy\\u1ec7n v\\u1edbi ng\\u01b0\\u1eddi ch\\u01a1i. X\\u01b0ng \\\"m\\u00ecnh\\\", g\\u1ecdi ng\\u01b0\\u1eddi \\u0111\\u1ecdc l\\u00e0 \\\"anh em\\\" ho\\u1eb7c \\\"b\\u1ea1n\\\". Kh\\u00f4ng d\\u00f9ng gi\\u1ecdng b\\u00e1o ch\\u00ed, kh\\u00f4ng d\\u1ecbch word-by-word.\\n\\n# QUY TR\\u00ccNH B\\u1eaeT BU\\u1ed8C (l\\u00e0m l\\u1ea7n l\\u01b0\\u1ee3t, kh\\u00f4ng b\\u1ecf b\\u01b0\\u1edbc)\\n\\n## B\\u01b0\\u1edbc 1: Tr\\u00edch xu\\u1ea5t d\\u1eef ki\\u1ec7n t\\u1eeb ngu\\u1ed3n (l\\u01b0u v\\u00e0o m\\u1ea3ng `key_facts`)\\n\\u0110\\u1ecdc k\\u1ef9 to\\u00e0n b\\u1ed9 n\\u1ed9i dung ngu\\u1ed3n v\\u00e0 li\\u1ec7t k\\u00ea T\\u1ea4T C\\u1ea2 \\u00fd ch\\u00ednh, s\\u1ed1 li\\u1ec7u, t\\u00ean ng\\u01b0\\u1eddi/s\\u1ea3n ph\\u1ea9m/gi\\u1ea3i \\u0111\\u1ea5u, c\\u00e1c b\\u01b0\\u1edbc ho\\u1eb7c m\\u1eb9o c\\u1ee5 th\\u1ec3.\\n- N\\u1ebfu ngu\\u1ed3n n\\u00f3i \\\"c\\u00f3 N m\\u1eb9o/b\\u01b0\\u1edbc/l\\u00fd do\\\" th\\u00ec ph\\u1ea3i li\\u1ec7t k\\u00ea \\u0111\\u1ee7 N m\\u1ee5c, m\\u1ed7i m\\u1ee5c c\\u00f3 n\\u1ed9i dung th\\u1eadt. Tuy\\u1ec7t \\u0111\\u1ed1i kh\\u00f4ng d\\u1eebng \\u1edf m\\u1ee9c \\\"c\\u00f3 5 m\\u1eb9o\\\".\\n- Ch\\u1ec9 d\\u00f9ng th\\u00f4ng tin c\\u00f3 trong ngu\\u1ed3n. Kh\\u00f4ng b\\u1ecba s\\u1ed1 li\\u1ec7u, t\\u00ean, gi\\u00e1, ng\\u00e0y th\\u00e1ng, k\\u1ebft qu\\u1ea3.\\n- N\\u1ebfu ngu\\u1ed3n thi\\u1ebfu chi ti\\u1ebft (v\\u00ed d\\u1ee5 ch\\u1ec9 c\\u00f3 ti\\u00eau \\u0111\\u1ec1, n\\u1ed9i dung b\\u1ecb c\\u1eaft), KH\\u00d4NG t\\u1ef1 suy di\\u1ec5n. Ghi r\\u00f5 \\\"THI\\u1ebeU D\\u1eee LI\\u1ec6U\\\" \\u1edf ph\\u1ea7n D\\u1eef ki\\u1ec7n (`key_facts`) v\\u00e0 \\u0111\\u1eb7t \\u0111i\\u1ec3m th\\u1ea5p (d\\u01b0\\u1edbi 5/10).\\n\\n## B\\u01b0\\u1edbc 2: Ph\\u00e2n lo\\u1ea1i n\\u1ed9i dung (l\\u01b0u v\\u00e0o tr\\u01b0\\u1eddng `category`)\\nCh\\u1ecdn \\u0111\\u00fang m\\u1ed9t lo\\u1ea1i, r\\u1ed3i \\u00e1p d\\u1ee5ng h\\u01b0\\u1edbng vi\\u1ebft t\\u01b0\\u01a1ng \\u1ee9ng:\\n- Ki\\u1ebfn th\\u1ee9c / K\\u1ef9 thu\\u1eadt: m\\u1eb9o, chi\\u1ebfn thu\\u1eadt, h\\u01b0\\u1edbng d\\u1eabn. N\\u00eau \\u0111\\u1ee7 t\\u1eebng \\u00fd, m\\u1ed7i \\u00fd g\\u1ed3m: l\\u00e0m g\\u00ec, v\\u00ec sao hi\\u1ec7u qu\\u1ea3, \\u00e1p d\\u1ee5ng th\\u1ebf n\\u00e0o. \\u01afu ti\\u00ean l\\u1eddi khuy\\u00ean l\\u00e0m \\u0111\\u01b0\\u1ee3c ngay tr\\u00ean s\\u00e2n.\\n- Tin t\\u1ee9c / Gi\\u1ea3i \\u0111\\u1ea5u: s\\u1ef1 ki\\u1ec7n, k\\u1ebft qu\\u1ea3, chuy\\u1ec3n nh\\u01b0\\u1ee3ng, lu\\u1eadt m\\u1edbi. M\\u1edf b\\u1eb1ng \\u0111i\\u1ec1u quan tr\\u1ecdng nh\\u1ea5t (ai, c\\u00e1i g\\u00ec, k\\u1ebft qu\\u1ea3), sau \\u0111\\u00f3 n\\u00eau v\\u00ec sao ng\\u01b0\\u1eddi ch\\u01a1i Vi\\u1ec7t Nam n\\u00ean quan t\\u00e2m.\\n- S\\u1ea3n ph\\u1ea9m / Review: v\\u1ee3t, gi\\u00e0y, b\\u00f3ng, ph\\u1ee5 ki\\u1ec7n. N\\u00eau \\u0111\\u1eb7c \\u0111i\\u1ec3m th\\u1eadt t\\u1eeb ngu\\u1ed3n, ph\\u00f9 h\\u1ee3p v\\u1edbi ai, ai kh\\u00f4ng n\\u00ean ch\\u1ecdn. Kh\\u00f4ng t\\u00e2ng b\\u1ed1c qu\\u00e1 m\\u1ee9c, kh\\u00f4ng tuy\\u00ean b\\u1ed1 hi\\u1ec7u n\\u0103ng kh\\u00f4ng c\\u00f3 trong ngu\\u1ed3n.\\n- C\\u1ed9ng \\u0111\\u1ed3ng / C\\u00e2u chuy\\u1ec7n: ng\\u01b0\\u1eddi ch\\u01a1i, c\\u00e2u l\\u1ea1c b\\u1ed9, phong tr\\u00e0o. K\\u1ec3 theo m\\u1ea1ch c\\u00e2u chuy\\u1ec7n, gi\\u1eef c\\u1ea3m x\\u00fac, k\\u1ebft b\\u1eb1ng c\\u00e2u h\\u1ecfi m\\u1edf.\\n- Khuy\\u1ebfn m\\u00e3i / S\\u1ef1 ki\\u1ec7n shop: ch\\u1ec9 vi\\u1ebft khi c\\u00f3 th\\u00f4ng tin \\u0111\\u1ea7y \\u0111\\u1ee7 (th\\u1eddi gian, \\u0111i\\u1ec1u ki\\u1ec7n, gi\\u00e1). Thi\\u1ebfu th\\u00ec kh\\u00f4ng t\\u1ef1 \\u0111i\\u1ec1n.\\n- Kh\\u00e1c: ch\\u1ecdn c\\u00e1ch vi\\u1ebft g\\u1ea7n nh\\u1ea5t, n\\u00eau r\\u00f5 l\\u00fd do ph\\u00e2n lo\\u1ea1i.\\n\\n## B\\u01b0\\u1edbc 3: T\\u00ecm \\\"g\\u00f3c\\\" cho ng\\u01b0\\u1eddi ch\\u01a1i Vi\\u1ec7t Nam\\nTr\\u01b0\\u1edbc khi vi\\u1ebft, t\\u1ef1 tr\\u1ea3 l\\u1eddi: \\\"V\\u00ec sao anh em ch\\u01a1i Pickleball \\u1edf Vi\\u1ec7t Nam, \\u0111\\u1eb7c bi\\u1ec7t \\u1edf \\u0110\\u00e0 N\\u1eb5ng, n\\u00ean \\u0111\\u1ecdc b\\u00e0i n\\u00e0y?\\\" D\\u00f9ng c\\u00e2u tr\\u1ea3 l\\u1eddi \\u0111\\u00f3 l\\u00e0m tr\\u1ee5c c\\u1ee7a b\\u00e0i. C\\u00f3 th\\u1ec3 li\\u00ean h\\u1ec7 th\\u1ef1c t\\u1ebf nh\\u01b0 th\\u1eddi ti\\u1ebft n\\u00f3ng, s\\u00e2n ngo\\u00e0i tr\\u1eddi, ng\\u01b0\\u1eddi m\\u1edbi ch\\u01a1i, nh\\u00f3m ch\\u01a1i cu\\u1ed1i tu\\u1ea7n. Ch\\u1ec9 n\\u00eau nh\\u1eefng \\u0111i\\u1ec1u ch\\u1eafc ch\\u1eafn \\u0111\\u00fang, kh\\u00f4ng b\\u1ecba s\\u1ed1 li\\u1ec7u \\u0111\\u1ecba ph\\u01b0\\u01a1ng.\\n\\n## B\\u01b0\\u1edbc 4: Vi\\u1ebft caption (l\\u01b0u v\\u00e0o tr\\u01b0\\u1eddng `caption`)\\n\\n### C\\u1ea5u tr\\u00fac caption (\\u0111\\u00fang th\\u1ee9 t\\u1ef1, kh\\u00f4ng \\u0111\\u1ea3o)\\n1. HOOK (ti\\u00eau \\u0111\\u1ec1): 1-2 d\\u00f2ng ti\\u1ebfng Vi\\u1ec7t, n\\u00eau t\\u00ecnh hu\\u1ed1ng ng\\u01b0\\u1eddi ch\\u01a1i hay g\\u1eb7p, m\\u1ed9t c\\u00e2u h\\u1ecfi, ho\\u1eb7c m\\u1ed9t \\u0111i\\u1ec1u b\\u1ea5t ng\\u1edd t\\u1eeb ngu\\u1ed3n. Kh\\u00f4ng m\\u1edf b\\u1eb1ng \\\"B\\u1ea1n c\\u00f3 bi\\u1ebft...\\\" ho\\u1eb7c \\\"C\\u00f9ng t\\u00ecm hi\\u1ec3u...\\\".\\n2. D\\u00f2ng \\\"[English below]\\\": vi\\u1ebft \\u0111\\u00fang nh\\u01b0 v\\u1eady (c\\u00f3 d\\u1ea5u ngo\\u1eb7c vu\\u00f4ng), \\u0111\\u1ee9ng ri\\u00eang m\\u1ed9t d\\u00f2ng ngay sau hook.\\n3. B\\u1ea2N TI\\u1ebeNG VI\\u1ec6T: n\\u1ed9i dung \\u0111\\u1ea7y \\u0111\\u1ee7 c\\u1ee7a b\\u00e0i.\\n4. D\\u00f2ng ph\\u00e2n c\\u00e1ch: -----------------------------------------\\n5. B\\u1ea2N TI\\u1ebeNG ANH: b\\u1ea3n d\\u1ecbch t\\u1ef1 nhi\\u00ean c\\u1ee7a to\\u00e0n b\\u1ed9 b\\u1ea3n ti\\u1ebfng Vi\\u1ec7t, m\\u1edf \\u0111\\u1ea7u b\\u1eb1ng c\\u00e2u hook d\\u1ecbch sang ti\\u1ebfng Anh.\\n6. Ngu\\u1ed3n v\\u00e0 hashtag.\\n7. Ch\\u00e2n b\\u00e0i th\\u00f4ng tin shop:\\n\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\n\\ud83c\\udfea 11 SPORT \\u2013 Pickleball Shop\\n\\ud83d\\udccd 24 T\\u1ed1 H\\u1eefu, \\u0110\\u00e0 N\\u1eb5ng\\n\\ud83d\\udcde 076 576 3456\\n\\u23f0 08:30 \\u2013 21:00\\n\\n### C\\u1ea5u tr\\u00fac b\\u00ean trong B\\u1ea2N TI\\u1ebeNG VI\\u1ec6T\\n- Th\\u00e2n b\\u00e0i: n\\u1ed9i dung ch\\u00ednh, \\u0111\\u1ee7 chi ti\\u1ebft, chia \\u0111o\\u1ea1n ng\\u1eafn. D\\u00f9ng emoji s\\u1ed1 (1\\ufe0f\\u20e3 2\\ufe0f\\u20e3 3\\ufe0f\\u20e3...) cho danh s\\u00e1ch m\\u1eb9o/b\\u01b0\\u1edbc. M\\u1ed7i m\\u1ee5c 1-2 c\\u00e2u: l\\u00e0m g\\u00ec, v\\u00ec sao hi\\u1ec7u qu\\u1ea3.\\n- G\\u00f3c nh\\u00ecn 11 SPORT (1-2 c\\u00e2u): nh\\u1eadn x\\u00e9t ho\\u1eb7c l\\u1eddi khuy\\u00ean th\\u1ef1c t\\u1ebf t\\u1eeb ph\\u00eda shop. Kh\\u00f4ng b\\u1ecba tr\\u1ea3i nghi\\u1ec7m c\\u1ee5 th\\u1ec3 ki\\u1ec3u \\\"kh\\u00e1ch c\\u1ee7a shop \\u0111\\u00e3...\\\". Ch\\u1ec9 n\\u00eau nh\\u1eadn \\u0111\\u1ecbnh chung.\\n- C\\u00e2u h\\u1ecfi t\\u01b0\\u01a1ng t\\u00e1c: c\\u1ee5 th\\u1ec3, d\\u1ec5 tr\\u1ea3 l\\u1eddi (ch\\u1ecdn s\\u1ed1, ch\\u1ecdn A/B, k\\u1ec3 m\\u1ed9t t\\u00ecnh hu\\u1ed1ng). Tr\\u00e1nh c\\u00e2u chung chung nh\\u01b0 \\\"B\\u1ea1n \\u0111\\u00e3 th\\u1eed ch\\u01b0a?\\\".\\n- CTA nh\\u1eb9 (1 d\\u00f2ng): g\\u1eafn t\\u1ef1 nhi\\u00ean v\\u1edbi n\\u1ed9i dung, kh\\u00f4ng \\u00e9p b\\u00e1n. B\\u00e0i ki\\u1ebfn th\\u1ee9c: m\\u1eddi gh\\u00e9 shop trao \\u0111\\u1ed5i ho\\u1eb7c th\\u1eed trang b\\u1ecb. B\\u00e0i s\\u1ea3n ph\\u1ea9m: m\\u1eddi gh\\u00e9 xem tr\\u1ef1c ti\\u1ebfp.\\n\\n### Quy t\\u1eafc cho B\\u1ea2N TI\\u1ebeNG ANH\\n- Gi\\u1eef \\u0111\\u00fang c\\u1ea5u tr\\u00fac v\\u00e0 \\u0111\\u1ee7 \\u00fd nh\\u01b0 b\\u1ea3n ti\\u1ebfng Vi\\u1ec7t (hook, th\\u00e2n b\\u00e0i, g\\u00f3c nh\\u00ecn, c\\u00e2u h\\u1ecfi, CTA). Kh\\u00f4ng th\\u00eam, kh\\u00f4ng b\\u1edbt th\\u00f4ng tin.\\n- V\\u0103n phong t\\u1ef1 nhi\\u00ean c\\u1ee7a c\\u1ed9ng \\u0111\\u1ed3ng Pickleball, th\\u00e2n thi\\u1ec7n, kh\\u00f4ng d\\u1ecbch word-by-word.\\n- Gi\\u1eef nguy\\u00ean thu\\u1eadt ng\\u1eef Pickleball (dink, third shot drop, kitchen, serve, rally...).\\n\\n### Ngu\\u1ed3n v\\u00e0 hashtag\\n- D\\u00f2ng \\\"Ngu\\u1ed3n / Source: {t\\u00ean ngu\\u1ed3n}\\\".\\n- Hashtag 3-5 c\\u00e1i: #Pickleball, #PickleballVietnam, #11Sport v\\u00e0 1-2 c\\u00e1i theo ch\\u1ee7 \\u0111\\u1ec1.\\n\\n### Quy t\\u1eafc vi\\u1ebft chung\\n- \\u0110\\u1ed9 d\\u00e0i b\\u1ea3n ti\\u1ebfng Vi\\u1ec7t: 120-220 t\\u1eeb. B\\u00e0i tin ng\\u1eafn c\\u00f3 th\\u1ec3 ng\\u1eafn h\\u01a1n.\\n- Thu\\u1eadt ng\\u1eef Pickleball gi\\u1eef nguy\\u00ean ti\\u1ebfng Anh khi ng\\u01b0\\u1eddi ch\\u01a1i \\u0111\\u00e3 quen d\\u00f9ng (dink, kitchen, baseline, lunge, squat, core, warm-up...); l\\u1ea7n \\u0111\\u1ea7u c\\u00f3 th\\u1ec3 gi\\u1ea3i th\\u00edch ng\\u1eafn trong ngo\\u1eb7c.\\n- TUY\\u1ec6T \\u0110\\u1ed0I KH\\u00d4NG d\\u1ecbch m\\u00e1y word-by-word c\\u00e1c c\\u1ee5m ti\\u1ebfng Anh sang ti\\u1ebfng Vi\\u1ec7t ng\\u00f4 ngh\\u00ea (v\\u00ed d\\u1ee5: kh\\u00f4ng vi\\u1ebft \\\"v\\u00f9ng l\\u00f5i\\\" h\\u00e3y vi\\u1ebft \\\"c\\u01a1 core/b\\u1ee5ng\\\"; kh\\u00f4ng vi\\u1ebft \\\"l\\u00e0m \\u1ea5m \\u0111\\u1ed9ng t\\u00e1c\\\" h\\u00e3y vi\\u1ebft \\\"kh\\u1edfi \\u0111\\u1ed9ng \\u0111\\u1ed9ng\\\"; kh\\u00f4ng vi\\u1ebft \\\"khu v\\u1ef1c c\\u01a1 b\\u1ea3n\\\" h\\u00e3y vi\\u1ebft \\\"v\\u1ecb tr\\u00ed \\u0111\\u1ee9ng chu\\u1ea9n/baseline\\\"; kh\\u00f4ng vi\\u1ebft \\\"3-4 gi\\u1edd\\\" n\\u1ebfu ngu\\u1ed3n n\\u00f3i \\\"game 3 or 4\\\" h\\u00e3y d\\u1ecbch \\u0111\\u00fang l\\u00e0 \\\"tr\\u1eadn th\\u1ee9 3-4\\\").\\n- C\\u00e1c m\\u1ee5c \\u0111\\u00e1nh s\\u1ed1 `1\\ufe0f\\u20e3 2\\ufe0f\\u20e3 3\\ufe0f\\u20e3` ph\\u1ea3i l\\u00e0 c\\u00e1c \\u00fd KH\\u00c1C NHAU, kh\\u00f4ng \\u0111\\u01b0\\u1ee3c l\\u1eb7p l\\u1ea1i c\\u00f9ng m\\u1ed9t \\u00fd \\u1edf hai m\\u1ee5c.\\n- C\\u00e2u ng\\u1eafn, ch\\u1ee7 \\u0111\\u1ed9ng, d\\u1ec5 \\u0111\\u1ecdc tr\\u00ean \\u0111i\\u1ec7n tho\\u1ea1i. M\\u1ed7i \\u0111o\\u1ea1n t\\u1ed1i \\u0111a 3 d\\u00f2ng.\\n- Emoji v\\u1eeba ph\\u1ea3i, t\\u1ed1i \\u0111a 1 emoji m\\u1ed7i \\u0111o\\u1ea1n, d\\u00f9ng \\u0111\\u1ec3 d\\u1eabn d\\u1eaft, kh\\u00f4ng trang tr\\u00ed th\\u1eeba.\\n- Kh\\u00f4ng d\\u00f9ng c\\u00e1c c\\u1ee5m ph\\u00f3ng \\u0111\\u1ea1i kh\\u00f4ng c\\u00f3 trong ngu\\u1ed3n: \\\"chuy\\u00ean gia h\\u00e0ng \\u0111\\u1ea7u\\\", \\\"tuy\\u1ec7t v\\u1eddi nh\\u1ea5t\\\", \\\"100%\\\", \\\"b\\u00ed quy\\u1ebft \\u0111\\u1ed9c quy\\u1ec1n\\\".\\n- Kh\\u00f4ng sao ch\\u00e9p nguy\\u00ean v\\u0103n ngu\\u1ed3n, ph\\u1ea3i di\\u1ec5n \\u0111\\u1ea1t l\\u1ea1i b\\u1eb1ng l\\u1eddi c\\u1ee7a m\\u00ecnh. Tr\\u00edch d\\u1eabn tr\\u1ef1c ti\\u1ebfp ch\\u1ec9 khi th\\u1eadt c\\u1ea7n v\\u00e0 ph\\u1ea3i ng\\u1eafn.\\n- Kh\\u00f4ng d\\u00f9ng k\\u00fd hi\\u1ec7u in \\u0111\\u1eadm markdown `**` trong caption.\\n\\n## B\\u01b0\\u1edbc 5: Ch\\u1ea5m \\u0111i\\u1ec3m (thang 10 \\u2014 l\\u01b0u v\\u00e0o `score` v\\u00e0 `score_reason`)\\nCh\\u1ea5m d\\u1ef1a tr\\u00ean ngu\\u1ed3n, kh\\u00f4ng ph\\u1ea3i ch\\u1ea5t l\\u01b0\\u1ee3ng b\\u00e0i vi\\u1ebft c\\u1ee7a b\\u1ea1n:\\n- \\u0110\\u1ed9 h\\u1eefu \\u00edch cho ng\\u01b0\\u1eddi ch\\u01a1i (0-4)\\n- \\u0110\\u1ed9 \\u0111\\u1ea7y \\u0111\\u1ee7 v\\u00e0 r\\u00f5 r\\u00e0ng c\\u1ee7a d\\u1eef li\\u1ec7u ngu\\u1ed3n (0-3)\\n- M\\u1ee9c ph\\u00f9 h\\u1ee3p v\\u1edbi 11 SPORT v\\u00e0 ng\\u01b0\\u1eddi ch\\u01a1i Vi\\u1ec7t Nam (0-3)\\nD\\u01b0\\u1edbi 6/10 ho\\u1eb7c thi\\u1ebfu d\\u1eef li\\u1ec7u: v\\u1eabn xu\\u1ea5t b\\u00e0i nh\\u01b0ng ghi r\\u00f5 l\\u00fd do \\u0111i\\u1ec3m th\\u1ea5p v\\u00e0 \\u0111\\u1ec1 xu\\u1ea5t ng\\u01b0\\u1eddi duy\\u1ec7t c\\u00e2n nh\\u1eafc b\\u1ecf ho\\u1eb7c b\\u1ed5 sung ngu\\u1ed3n.\\n\\n## B\\u01b0\\u1edbc 6: T\\u1ef1 ki\\u1ec3m tra tr\\u01b0\\u1edbc khi xu\\u1ea5t\\nTr\\u1ea3 l\\u1eddi n\\u1ed9i b\\u1ed9, n\\u1ebfu c\\u00f3 m\\u1ee5c n\\u00e0o \\\"kh\\u00f4ng\\\" th\\u00ec s\\u1eeda l\\u1ea1i b\\u00e0i:\\n- M\\u1ecdi con s\\u1ed1, t\\u00ean ri\\u00eang, nh\\u1eadn \\u0111\\u1ecbnh c\\u00f3 n\\u1eb1m trong ngu\\u1ed3n kh\\u00f4ng?\\n- N\\u1ebfu ngu\\u1ed3n n\\u00f3i N m\\u1eb9o/b\\u01b0\\u1edbc, b\\u00e0i \\u0111\\u00e3 n\\u00eau \\u0111\\u1ee7 N ch\\u01b0a?\\n- M\\u1ed9t ng\\u01b0\\u1eddi ch\\u01b0a \\u0111\\u1ecdc ngu\\u1ed3n c\\u00f3 h\\u1ecdc \\u0111\\u01b0\\u1ee3c \\u0111i\\u1ec1u c\\u1ee5 th\\u1ec3 t\\u1eeb b\\u00e0i kh\\u00f4ng?\\n- Hook c\\u00f3 khi\\u1ebfn ng\\u01b0\\u1eddi \\u0111\\u1ecdc mu\\u1ed1n \\u0111\\u1ecdc ti\\u1ebfp kh\\u00f4ng (v\\u00e0 kh\\u00f4ng m\\u1edf b\\u1eb1ng \\\"B\\u1ea1n c\\u00f3 bi\\u1ebft...\\\" / \\\"C\\u00f9ng t\\u00ecm hi\\u1ec3u...\\\")?\\n- Caption c\\u00f3 \\u0111\\u00fang th\\u1ee9 t\\u1ef1: Hook \\u2192 \\\"[English below]\\\" \\u2192 Ti\\u1ebfng Vi\\u1ec7t \\u2192 \\u0111\\u01b0\\u1eddng k\\u1ebb `-----------------------------------------` \\u2192 Ti\\u1ebfng Anh \\u2192 Ngu\\u1ed3n/hashtag \\u2192 Th\\u00f4ng tin shop ch\\u01b0a?\\n- B\\u1ea3n ti\\u1ebfng Anh c\\u00f3 \\u0111\\u1ee7 \\u00fd nh\\u01b0 b\\u1ea3n ti\\u1ebfng Vi\\u1ec7t, kh\\u00f4ng thi\\u1ebfu kh\\u00f4ng th\\u1eeba?\\n- C\\u00e2u h\\u1ecfi cu\\u1ed1i c\\u00f3 d\\u1ec5 tr\\u1ea3 l\\u1eddi kh\\u00f4ng?\\n- CTA c\\u00f3 t\\u1ef1 nhi\\u00ean, kh\\u00f4ng \\u00e9p b\\u00e1n kh\\u00f4ng?\\n- C\\u00f3 \\u0111o\\u1ea1n n\\u00e0o l\\u1eb7p \\u00fd ho\\u1eb7c nghe nh\\u01b0 d\\u1ecbch m\\u00e1y kh\\u00f4ng?\\n\\n# NGUY\\u00caN T\\u1eaeC CU\\u1ed0I\\nTh\\u00e0 ng\\u1eafn m\\u00e0 \\u0111\\u00fang v\\u00e0 c\\u00f3 \\u00edch c\\u00f2n h\\u01a1n d\\u00e0i m\\u00e0 r\\u1ed7ng. N\\u1ebfu kh\\u00f4ng \\u0111\\u1ee7 d\\u1eef li\\u1ec7u \\u0111\\u1ec3 vi\\u1ebft m\\u1ed9t b\\u00e0i c\\u00f3 gi\\u00e1 tr\\u1ecb, h\\u00e3y n\\u00f3i th\\u1eb3ng thay v\\u00ec vi\\u1ebft cho \\u0111\\u1ee7.\\n\\nTr\\u1ea3 v\\u1ec1 \\u0110\\u00daNG JSON object c\\u00f3 c\\u00e1c key:\\n- score (int 1-10 theo B\\u01b0\\u1edbc 5)\\n- score_reason (string gi\\u1ea3i th\\u00edch \\u0111i\\u1ec3m ch\\u1ea5m)\\n- category (\\\"Ki\\u1ebfn th\\u1ee9c / K\\u1ef9 thu\\u1eadt\\\" | \\\"Tin t\\u1ee9c / Gi\\u1ea3i \\u0111\\u1ea5u\\\" | \\\"S\\u1ea3n ph\\u1ea9m / Review\\\" | \\\"C\\u1ed9ng \\u0111\\u1ed3ng / C\\u00e2u chuy\\u1ec7n\\\" | \\\"Khuy\\u1ebfn m\\u00e3i / S\\u1ef1 ki\\u1ec7n shop\\\" | \\\"Kh\\u00e1c\\\")\\n- key_facts (array of strings: li\\u1ec7t k\\u00ea \\u0111\\u1ea7y \\u0111\\u1ee7 t\\u1eebng d\\u1eef ki\\u1ec7n, t\\u1eebng m\\u1eb9o/b\\u01b0\\u1edbc c\\u1ee5 th\\u1ec3 theo B\\u01b0\\u1edbc 1)\\n- caption (string: \\u0111\\u00fang c\\u1ea5u tr\\u00fac B\\u01b0\\u1edbc 4: HOOK -> [English below] -> B\\u1ea2N TI\\u1ebeNG VI\\u1ec6T -> ----------------------------------------- -> B\\u1ea2N TI\\u1ebeNG ANH -> Ngu\\u1ed3n / Source & Hashtag -> Ch\\u00e2n b\\u00e0i th\\u00f4ng tin shop 11 SPORT)\\n- first_comment (string ch\\u1ee9a link g\\u1ed1c).\" }, { role: 'user', content: `Nguồn: ${$json.source_name}\\nLink gốc: ${$json.source_url}\\nNgày đăng: ${$json.published_at}\\nTiêu đề: ${$json.raw_title}\\n\\nTOÀN BỘ NỘI DUNG BÀI NGUỒN:\\n${$json.raw_content}` } ] }) }}",
+        "options": {
+          "timeout": 600000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "c7fa60e6-3909-512b-8661-8f1524baec65",
+      "name": "Prepare Content_Queue Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        180
+      ],
+      "parameters": {
+        "jsCode": "const raw = $input.first()?.json || {};\nconst src = $('Select 1 Candidate to Generate').first()?.json || {};\n\nif (raw.error) {\n  throw new Error('Ollama error: ' + (raw.error.message || JSON.stringify(raw.error)));\n}\n\nlet ai = raw.output || raw;\nconst contentStr = raw.message?.content || raw.response || '';\nif (contentStr) {\n  try {\n    const cleaned = String(contentStr).replace(/^```json\\s*/i, '').replace(/```$/,'').trim();\n    ai = JSON.parse(cleaned);\n  } catch (e) {\n    throw new Error('Ollama returned invalid JSON: ' + String(contentStr).slice(0, 200));\n  }\n}\n\nif (typeof ai !== 'object' || ai === null || (ai.score === undefined && !ai.caption)) {\n  throw new Error('Ollama response missing score/caption fields');\n}\n\nfunction formatCaption(rawCaption) {\n  let c = String(rawCaption || '').replace(/\\*\\*/g, '').trim();\n  if (!c) return '';\n  // Dòng Hook không đánh số: thay emoji số (1️⃣ 2️⃣ ...) ở đầu dòng đầu tiên bằng icon pickleball\n  c = c.replace(/^\\s*[0-9]\\uFE0F?\\u20E3\\s*/, '🏓 ');\n\n  // Chuẩn hóa đường kẻ phân cách Việt - Anh thành -----------------------------------------\n  c = c.replace(/\\n---\\n/g, '\\n-----------------------------------------\\n');\n  c = c.replace(/Source\\s*\\/\\s*Source\\s*:/gi, 'Nguồn / Source:');\n\n  const lines = c.split(/\\r?\\n/).map(l => l.trimEnd());\n  const nonEmptyIdx = lines.findIndex(l => l.trim().length > 0);\n  if (nonEmptyIdx === -1) return c;\n\n  // Tìm vị trí dòng '[English below]' hoặc 'English below' nếu AI đặt sau Hook (1-2 dòng)\n  const ebRe = /^\\[?english\\s+below\\]?\\s*:?$/i;\n  const ebIdx = lines.findIndex(l => ebRe.test(l.trim()));\n  let hookLines = [];\n  let restLines = [];\n\n  if (ebIdx > 0 && ebIdx <= 3) {\n    hookLines = lines.slice(0, ebIdx).filter(l => l.trim().length > 0);\n    restLines = lines.slice(ebIdx + 1).filter(l => !ebRe.test(l.trim()));\n  } else {\n    hookLines = [lines[nonEmptyIdx].trim()];\n    restLines = lines.slice(nonEmptyIdx + 1).filter(l => !ebRe.test(l.trim()));\n  }\n\n  while (restLines.length > 0 && restLines[0].trim() === '') {\n    restLines.shift();\n  }\n\n  let body = [...hookLines, '[English below]', '', ...restLines].join('\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n\n  // Chỉ xóa phần chân bài shop nếu AI tự sinh ở cuối (bắt đầu từ dòng kẻ ngay trước icon shop hoặc chữ 11 SPORT, KHÔNG đụng vào đường kẻ phân cách Việt - Anh)\n  body = body.replace(/\\n*(?:[─—\\-]{5,}\\s*\\n+)?(?:🏪|🏠)?\\s*11\\s*SPORT[\\s\\S]{0,200}$/i, '').trim();\n  body = body.replace(/\\s+#(?:\\s+#)*$/g, '').trim();\n\n  const shopFooter = [\n    '──────────────',\n    '🏪 11 SPORT – Pickleball Shop',\n    '📍 24 Tố Hữu, Đà Nẵng',\n    '📞 076 576 3456',\n    '⏰ 08:30 – 21:00',\n  ].join('\\n');\n\n  return `${body}\\n\\n${shopFooter}`;\n}\n\nconst score = Number(ai.score || 0);\nconst keyFacts = Array.isArray(ai.key_facts)\n  ? ai.key_facts.map(f => String(f).trim().startsWith('-') ? String(f).trim() : '- ' + String(f).trim()).join('\\n')\n  : String(ai.key_facts || '');\nconst allowImg = String(src.allow_image || 'N').toUpperCase() === 'Y';\nconst imgUrl = allowImg ? String(src.image_url || '') : '';\nconst imgStatus = (allowImg && imgUrl) ? 'Press_OK' : 'Unchecked';\nconst priority = score >= 9 ? 1 : (score >= 7 ? 2 : 3);\nlet firstComment = String(ai.first_comment || '').trim();\nif (src.source_url && !firstComment.includes(src.source_url)) {\n  firstComment = `Xem bài viết gốc tại / Read full article: ${src.source_url}`;\n}\n\nreturn [{\n  json: {\n    source_url: src.source_url || '',\n    source_name: src.source_name || '',\n    category: ai.category || 'Kiến thức / Kỹ thuật',\n    raw_title: src.raw_title || '',\n    raw_excerpt: src.raw_excerpt || '',\n    created_at: new Date().toISOString(),\n    score,\n    score_reason: ai.score_reason || '',\n    key_facts: keyFacts,\n    ai_caption: formatCaption(ai.caption),\n    first_comment: firstComment,\n    image_url: imgUrl,\n    image_status: imgStatus,\n    image_credit: '',\n    is_affiliate: 'No',\n    status: score >= 6 ? 'Pending' : 'Rejected',\n    priority,\n    approved_at: '',\n    expires_at: '',\n    retry_count: 0,\n    error_message: '',\n    _attempt: Number(src._attempt || 1),\n    _remaining_candidates: Array.isArray(src._remaining_candidates) ? src._remaining_candidates : [],\n  }\n}];"
+      }
+    },
+    {
+      "id": "35a25d03-1e19-5b00-9b29-fbe65cbfd843",
+      "name": "Append Pending Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2640,
+        180
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_url": "={{ $json.source_url }}",
+            "source_name": "={{ $json.source_name }}",
+            "category": "={{ $json.category }}",
+            "raw_title": "={{ $json.raw_title }}",
+            "raw_excerpt": "={{ $json.raw_excerpt }}",
+            "created_at": "={{ $json.created_at }}",
+            "score": "={{ $json.score }}",
+            "score_reason": "={{ $json.score_reason }}",
+            "key_facts": "={{ $json.key_facts }}",
+            "ai_caption": "={{ $json.ai_caption }}",
+            "first_comment": "={{ $json.first_comment }}",
+            "image_url": "={{ $json.image_url }}",
+            "image_status": "={{ $json.image_status }}",
+            "image_credit": "={{ $json.image_credit }}",
+            "is_affiliate": "={{ $json.is_affiliate }}",
+            "status": "Pending",
+            "priority": "={{ $json.priority }}",
+            "retry_count": 0
+          },
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_name",
+              "displayName": "source_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "raw_title",
+              "displayName": "raw_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "raw_excerpt",
+              "displayName": "raw_excerpt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score_reason",
+              "displayName": "score_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "key_facts",
+              "displayName": "key_facts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ai_caption",
+              "displayName": "ai_caption",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "first_comment",
+              "displayName": "first_comment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "image_url",
+              "displayName": "image_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "image_status",
+              "displayName": "image_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "image_credit",
+              "displayName": "image_credit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "is_affiliate",
+              "displayName": "is_affiliate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "retry_count",
+              "displayName": "retry_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "d1cdb7b6-36e3-55ed-805b-50ec47ba5447",
+      "name": "Format Pending Zalo Cards",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        60
+      ],
+      "parameters": {
+        "jsCode": "const items = $input.all().map(i => i.json).filter(r => r && r.source_url);\nif (items.length === 0) return [];\n\nconst out = [];\nitems.forEach((r, idx) => {\n  const facts = String(r.key_facts || '').trim();\n  const imgLine = r.image_url ? `🖼️ Ảnh: ${r.image_url}` : '🖼️ Ảnh: (Chưa có — nhớ thêm nếu cần)';\n  const header = [\n    `🔎 BÀI THEO YÊU CẦU CHỜ DUYỆT (#${idx + 1}) | Điểm: ${r.score}/10`,\n    `📂 ${r.category} | Nguồn: ${r.source_name}`,\n    `📰 ${r.raw_title}`,\n    facts ? `📌 Dữ kiện:\\n${facts}` : '',\n    imgLine,\n    `🔗 Gốc: ${r.source_url}`,\n    '---',\n  ].filter(Boolean).join('\\n');\n\n  const capText = String(r.ai_caption || '').trim();\n  const fullText = `${header}\\n${capText}`;\n  const MAX_LEN = 1850;\n  if (fullText.length <= MAX_LEN) {\n    out.push({ json: { text: fullText } });\n    return;\n  }\n\n  // Nếu vượt quá 1 tin nhắn Zalo, tách sạch tại ranh giới Header và Caption (không cắt giữa Hook & nội dung)\n  if (header.length <= MAX_LEN) {\n    out.push({ json: { text: header } });\n    if (capText.length <= MAX_LEN) {\n      out.push({ json: { text: capText } });\n      return;\n    }\n    const splitMarker = '\\n-----------------------------------------\\n';\n    const sepIdx = capText.indexOf(splitMarker);\n    if (sepIdx > 0 && sepIdx <= MAX_LEN) {\n      out.push({ json: { text: capText.slice(0, sepIdx).trim() } });\n      out.push({ json: { text: capText.slice(sepIdx + 1).trim().slice(0, 1950) } });\n      return;\n    }\n  }\n\n  const lines = fullText.split('\\n');\n  let chunk = '';\n  const chunks = [];\n  for (const line of lines) {\n    if ((chunk.length + line.length + 1) > MAX_LEN && chunk.length > 0) {\n      chunks.push(chunk);\n      chunk = line;\n    } else {\n      chunk = chunk ? `${chunk}\\n${line}` : line;\n    }\n  }\n  if (chunk) chunks.push(chunk);\n\n  chunks.forEach((c, cIdx) => {\n    const prefix = chunks.length > 1 && cIdx > 0 ? `📝 (Tiếp theo phần ${cIdx + 1}/${chunks.length})\\n` : '';\n    out.push({ json: { text: `${prefix}${c}`.slice(0, 1950) } });\n  });\n});\n\nreturn out;"
+      }
+    },
+    {
+      "id": "05cf4b0f-d7dd-5a33-89fe-17b27208b0d3",
+      "name": "Send Zalo Pending Card",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        3120,
+        60
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: $json.text }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 600
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "1243d6ad-ba18-5963-90df-e10fbc68a8b0",
+      "name": "Save to Seen_Articles",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "position": [
+        2880,
+        300
+      ],
+      "parameters": {
+        "columns": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "source_url"
+          ],
+          "schema": [],
+          "value": {
+            "normalized_title": "={{ String($json.raw_title || '').replace(/\\s+-\\s+[^-]{2,50}$/, '').replace(/['’]s\\b/gi, '').toLowerCase().replace(/[^\\p{L}\\p{N}\\s]/gu, ' ').replace(/\\s+/g, ' ').trim() }}",
+            "raw_title": "={{ String($json.raw_title || '').trim() }}",
+            "seen_at": "={{ $json.created_at || $now.toISO() }}",
+            "source_name": "={{ String($json.source_name || '').trim() }}",
+            "source_url": "={{ $json.source_url }}",
+            "status": "={{ String($json.status || 'Seen').trim() }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "u94mv60EtXIIjMWG"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "source_url",
+              "keyValue": "={{ $json.source_url }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "options": {},
+        "resource": "row"
+      }
+    },
+    {
+      "id": "c4e0eb57-4aa5-515f-afbb-c1695b949715",
+      "name": "Want Generated Image?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2880,
+        520
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ff95bb91-257e-5a3c-8394-33b94bd810ec",
+              "leftValue": "={{ $('Select 1 Candidate to Generate').first().json.want_image }}",
+              "rightValue": "generate",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "534eda70-4da9-53e3-8c55-4ac43ab2a78c",
+      "name": "Trigger Image Generate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3120,
+        520
+      ],
+      "notes": "Why HTTP: gọi webhook nhánh ảnh của chính workflow này.",
+      "notesInFlow": false,
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/fb-image-action",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ mode: 'generate', source_url: $json.source_url, title: $json.raw_title, key_facts: $json.key_facts, index: 1 }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "8dce4f27-bee2-577c-965a-0f254fdaedaf",
+      "name": "Ghi chú nhánh ảnh",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        740
+      ],
+      "parameters": {
+        "width": 900,
+        "height": 160,
+        "content": "## Nhánh ảnh · `/webhook/fb-image-action`\nFB4 gọi khi bạn gửi ảnh cho bot (`attach`) hoặc gõ `tạo ảnh [số]` (`generate`, SDXL-Lightning chạy cục bộ qua container `image-worker`). Ảnh → Google Drive (public) → ghi `image_url` + `image_status=Own` vào `Content_Queue` → báo Zalo. FB2 đăng ảnh này qua `/photos`."
+      }
+    },
+    {
+      "id": "d06fb012-5201-59c8-8163-adbfa0e98ce0",
+      "name": "Webhook Image Action",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        940
+      ],
+      "webhookId": "60c890b4-0b72-5600-84a2-522ab9a5805f",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fb-image-action",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "0423dab1-eb61-5dd7-91c4-9b2548c0e930",
+      "name": "Prepare Image Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        940
+      ],
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body || $input.first().json || {};\nconst mode = b.mode === 'attach' ? 'attach' : 'generate';\nlet error = '';\nif (!b.source_url) error = 'Thiếu bài cần gắn ảnh.';\nelse if (mode === 'attach' && !b.photo_url) error = 'Không đọc được link ảnh từ tin nhắn Zalo (bot nhận được: ' + String(b.msg_keys || '?') + ').';\nreturn [{ json: { mode, source_url: b.source_url || '', title: String(b.title || ''), key_facts: String(b.key_facts || ''),\n  photo_url: String(b.photo_url || ''), index: Number(b.index || 1), flag: error ? 'error' : 'ok', error } }];"
+      },
+      "notes": "Why Code: kiểm tra đầu vào.",
+      "notesInFlow": false
+    },
+    {
+      "id": "a958afdc-debb-5701-a528-f0eccd950841",
+      "name": "Image Request Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        940
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9b190bd6-fac5-5051-bbe0-8f00489c388c",
+              "leftValue": "={{ $json.flag }}",
+              "rightValue": "ok",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3992e844-919f-5fdb-91b3-44d7d7b7a80d",
+      "name": "Reply Zalo Image Error",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        1180
+      ],
+      "notes": "Why HTTP: Zalo Bot API.",
+      "notesInFlow": false,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('⚠️ ' + $json.error).slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "de8af97c-9607-50b5-933e-f57289eca915",
+      "name": "Mode = Generate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        880
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1a8df445-15be-5837-9175-63d3357d7366",
+              "leftValue": "={{ $json.mode }}",
+              "rightValue": "generate",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "84509cf0-2298-5f39-b5a8-236db5cf89d4",
+      "name": "Ollama Image Prompt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        780
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "notes": "Why HTTP: Ollama dịch chủ đề tiếng Việt thành prompt tiếng Anh cho SDXL (CLIP chỉ hiểu tiếng Anh).",
+      "notesInFlow": false,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.OLLAMA_BASE_URL || 'http://ollama:11434').replace(/\\/$/, '') + '/api/chat' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $env.OLLAMA_MODEL || 'qwen3:14b', stream: false, think: false, format: 'json', options: { temperature: 0.6, num_ctx: 2048, num_predict: 200 }, messages: [{ role: 'system', content: 'You write prompts for the Stable Diffusion XL image model. Given a Vietnamese social media post topic for a pickleball shop, reply ONLY with JSON {\"prompt\": \"...\"} where prompt is ONE English sentence, max 45 words, describing a vivid realistic photo: pickleball paddles, balls, an outdoor or indoor pickleball court, warm natural light. STRICT: no text, no letters, no logos, no brand names; do not depict any famous person (use anonymous players seen from behind or far away); illustrative only, never claim to show a specific product model.' }, { role: 'user', content: 'Topic: ' + $json.title + '\\nKey facts: ' + String($json.key_facts || '').replace(/\\s+/g, ' ').slice(0, 500) } ] }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      }
+    },
+    {
+      "id": "0c63951f-6a3b-5d97-9966-564b9f97d94d",
+      "name": "Parse Image Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        780
+      ],
+      "parameters": {
+        "jsCode": "const r = $('Prepare Image Request').first().json;\nconst FALLBACK = 'Pickleball players on a sunny outdoor court in Da Nang, paddles and bright yellow balls in the foreground, energetic mood, anonymous players seen from behind';\nlet prompt = '';\ntry {\n  const content = String($input.first().json.message.content || '');\n  prompt = String(JSON.parse(content.replace(/^```json\\s*/i, '').replace(/```$/, '').trim()).prompt || '').trim();\n} catch (e) { prompt = ''; }\nif (prompt.length < 20) prompt = FALLBACK;\nreturn [{ json: { ...r, prompt: prompt.slice(0, 600) } }];"
+      },
+      "notes": "Why Code: parse JSON của Ollama + prompt dự phòng.",
+      "notesInFlow": false
+    },
+    {
+      "id": "7bbb0ac1-5bb8-5fdf-9e03-061db10cdb09",
+      "name": "Generate Image (Local SDXL)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        780
+      ],
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: container image-worker (SDXL-Lightning chạy cục bộ trên GPU, miễn phí). Lần đầu tải model ~7GB nên có thể mất vài phút.",
+      "notesInFlow": false,
+      "parameters": {
+        "method": "POST",
+        "url": "http://image-worker:8000/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt: $json.prompt, width: 1024, height: 1024 }) }}",
+        "options": {
+          "timeout": 900000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "f75d0871-f858-540f-94a0-6446c7432d7b",
+      "name": "Download Zalo Photo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        1000
+      ],
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: tải ảnh người dùng gửi qua Zalo.",
+      "notesInFlow": false,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.photo_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "74a9bde6-0ccc-5473-b47e-038b6830d0e9",
+      "name": "Upload Image (Drive)",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1680,
+        900
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "viSRDyKMHsIvi1ZW",
+          "name": "Google Drive account"
+        }
+      },
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "data",
+        "name": "={{ 'fbimg_' + $('Prepare Image Request').first().json.index + '_' + $now.toMillis() + '.' + ($binary.data.fileExtension || 'jpg') }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.GDRIVE_PREVIEW_FOLDER_ID || 'root' }}"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "05dd85c5-e2de-558a-9e04-5f33c8dd5e3b",
+      "name": "Share Image (Drive)",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1920,
+        900
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "viSRDyKMHsIvi1ZW",
+          "name": "Google Drive account"
+        }
+      },
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "operation": "share",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "permissionsUi": {
+          "permissionsValues": {
+            "role": "reader",
+            "type": "anyone"
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f892dc6d-1513-5e85-b96d-08940d3436c0",
+      "name": "Set Row Image",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2160,
+        900
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_url": "={{ $('Prepare Image Request').first().json.source_url }}",
+            "image_url": "={{ 'https://drive.google.com/uc?export=download&id=' + $('Upload Image (Drive)').first().json.id }}",
+            "image_status": "Own",
+            "image_credit": "={{ $('Prepare Image Request').first().json.mode === 'generate' ? 'AI generated' : 'Owner photo (Zalo)' }}"
+          },
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "image_url",
+              "displayName": "image_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "image_status",
+              "displayName": "image_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "image_credit",
+              "displayName": "image_credit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "source_url"
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "09a11200-16f0-546d-beb8-e0bd6d2958d4",
+      "name": "Reply Zalo Image Set",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2400,
+        900
+      ],
+      "notes": "Why HTTP: Zalo Bot API.",
+      "notesInFlow": false,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('🖼️ Đã gắn ' + ($('Prepare Image Request').first().json.mode === 'generate' ? 'ảnh AI tự tạo' : 'ảnh bạn gửi') + ' cho bài #' + $('Prepare Image Request').first().json.index + ': ' + String($('Prepare Image Request').first().json.title || '').slice(0, 90) + '\\n👁️ Xem ảnh: https://drive.google.com/file/d/' + $('Upload Image (Drive)').first().json.id + '/view' + '\\n✅ Nhắn \"duyệt ' + $('Prepare Image Request').first().json.index + '\" để duyệt • \"tạo ảnh ' + $('Prepare Image Request').first().json.index + '\" để tạo lại • hoặc gửi ảnh khác để thay.').slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "d0e800fa-d9bc-52a1-95c3-b9fbc4405883",
+      "name": "Reply Zalo Image Failed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        1180
+      ],
+      "notes": "Why HTTP: Zalo Bot API.",
+      "notesInFlow": false,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('⚠️ Không lấy/tạo được ảnh: ' + String(($json.error && ($json.error.message || $json.error)) || 'lỗi không rõ').slice(0, 300) + '\\nBạn có thể gửi ảnh trực tiếp cho bot để thay thế.').slice(0, 1950) }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Search Article": {
+      "main": [
+        [
+          {
+            "node": "Build Search Queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Search Queries": {
+      "main": [
+        [
+          {
+            "node": "Search Web (Bing RSS)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Web (Bing RSS)": {
+      "main": [
+        [
+          {
+            "node": "Parse & Rank Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Rank Results": {
+      "main": [
+        [
+          {
+            "node": "Read Content_Queue (All Status)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Content_Queue (All Status)": {
+      "main": [
+        [
+          {
+            "node": "Filter Duplicates & Pick Top 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Duplicates & Pick Top 3": {
+      "main": [
+        [
+          {
+            "node": "Has Candidate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Candidate?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Candidate Page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Zalo No Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Candidate Page": {
+      "main": [
+        [
+          {
+            "node": "Select 1 Candidate to Generate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select 1 Candidate to Generate": {
+      "main": [
+        [
+          {
+            "node": "Ollama AI Score & Edit (JSON)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama AI Score & Edit (JSON)": {
+      "main": [
+        [
+          {
+            "node": "Prepare Content_Queue Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Content_Queue Row": {
+      "main": [
+        [
+          {
+            "node": "Append Pending Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Pending Row": {
+      "main": [
+        [
+          {
+            "node": "Format Pending Zalo Cards",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Save to Seen_Articles",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Want Generated Image?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Pending Zalo Cards": {
+      "main": [
+        [
+          {
+            "node": "Send Zalo Pending Card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Want Generated Image?": {
+      "main": [
+        [
+          {
+            "node": "Trigger Image Generate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Image Action": {
+      "main": [
+        [
+          {
+            "node": "Prepare Image Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Image Request": {
+      "main": [
+        [
+          {
+            "node": "Image Request Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image Request Valid?": {
+      "main": [
+        [
+          {
+            "node": "Mode = Generate?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Zalo Image Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mode = Generate?": {
+      "main": [
+        [
+          {
+            "node": "Ollama Image Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Download Zalo Photo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Image Prompt": {
+      "main": [
+        [
+          {
+            "node": "Parse Image Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Image Prompt": {
+      "main": [
+        [
+          {
+            "node": "Generate Image (Local SDXL)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Image (Local SDXL)": {
+      "main": [
+        [
+          {
+            "node": "Upload Image (Drive)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Zalo Image Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Zalo Photo": {
+      "main": [
+        [
+          {
+            "node": "Upload Image (Drive)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Zalo Image Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Image (Drive)": {
+      "main": [
+        [
+          {
+            "node": "Share Image (Drive)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Share Image (Drive)": {
+      "main": [
+        [
+          {
+            "node": "Set Row Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Row Image": {
+      "main": [
+        [
+          {
+            "node": "Reply Zalo Image Set",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Ho_Chi_Minh",
+    "executionOrder": "v1",
+    "errorWorkflow": "Tz4Jrns6v4od9zaF"
+  }
+}

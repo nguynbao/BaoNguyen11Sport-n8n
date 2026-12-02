@@ -225,7 +225,7 @@ Nhiệm vụ: biến nội dung nguồn (bài báo, video, tin tức, thông tin
 - Tên: 11 SPORT – Pickleball Shop
 - Địa chỉ: 24 Tố Hữu, Đà Nẵng
 - Hotline: 076 576 3456
-- Giờ mở cửa: 08:00 – 21:00
+- Giờ mở cửa: 08:30 – 21:00
 - Đối tượng: người chơi Pickleball từ mới bắt đầu đến trung cấp, chủ yếu ở Đà Nẵng và Việt Nam
 - Giọng văn: thân thiện, gần gũi như người chơi nói chuyện với người chơi. Xưng "mình", gọi người đọc là "anh em" hoặc "bạn". Không dùng giọng báo chí, không dịch word-by-word.
 
@@ -263,7 +263,7 @@ Trước khi viết, tự trả lời: "Vì sao anh em chơi Pickleball ở Vi�
 🏪 11 SPORT – Pickleball Shop
 📍 24 Tố Hữu, Đà Nẵng
 📞 076 576 3456
-⏰ 08:00 – 21:00
+⏰ 08:30 – 21:00
 
 ### Cấu trúc bên trong BẢN TIẾNG VIỆT
 - Thân bài: nội dung chính, đủ chi tiết, chia đoạn ngắn. Dùng emoji số (1️⃣ 2️⃣ 3️⃣...) cho danh sách mẹo/bước. Mỗi mục 1-2 câu: làm gì, vì sao hiệu quả.
@@ -938,7 +938,7 @@ function formatCaption(rawCaption) {
     '🏪 11 SPORT – Pickleball Shop',
     '📍 24 Tố Hữu, Đà Nẵng',
     '📞 076 576 3456',
-    '⏰ 08:00 – 21:00',
+    '⏰ 08:30 – 21:00',
   ].join('\\n');
 
   return `${body}\\n\\n${shopFooter}`;

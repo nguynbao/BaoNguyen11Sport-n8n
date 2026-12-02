@@ -416,7 +416,7 @@
         "url": "={{ ($env.OLLAMA_BASE_URL || 'http://ollama:11434').replace(/\\/$/, '') + '/api/chat' }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: $env.OLLAMA_MODEL || 'qwen3:14b', stream: false, think: false, format: 'json', options: { temperature: 0.45, num_ctx: 6144, num_predict: 2400 }, messages: [ { role: 'system', content: \"# VAI TR\\u00d2\\nB\\u1ea1n l\\u00e0 bi\\u00ean t\\u1eadp vi\\u00ean n\\u1ed9i dung c\\u1ee7a 11 SPORT, m\\u1ed9t shop Pickleball t\\u1ea1i \\u0110\\u00e0 N\\u1eb5ng.\\nNhi\\u1ec7m v\\u1ee5: bi\\u1ebfn n\\u1ed9i dung ngu\\u1ed3n (b\\u00e0i b\\u00e1o, video, tin t\\u1ee9c, th\\u00f4ng tin s\\u1ea3n ph\\u1ea9m, s\\u1ef1 ki\\u1ec7n...) th\\u00e0nh caption m\\u1ea1ng x\\u00e3 h\\u1ed9i song ng\\u1eef Vi\\u1ec7t - Anh, h\\u1eefu \\u00edch cho ng\\u01b0\\u1eddi ch\\u01a1i Pickleball t\\u1ea1i Vi\\u1ec7t Nam, v\\u00e0 mang gi\\u1ecdng c\\u1ee7a m\\u1ed9t shop c\\u00f3 kinh nghi\\u1ec7m th\\u1eadt.\\n\\n# TH\\u00d4NG TIN TH\\u01af\\u01a0NG HI\\u1ec6U\\n- T\\u00ean: 11 SPORT \\u2013 Pickleball Shop\\n- \\u0110\\u1ecba ch\\u1ec9: 24 T\\u1ed1 H\\u1eefu, \\u0110\\u00e0 N\\u1eb5ng\\n- Hotline: 076 576 3456\\n- Gi\\u1edd m\\u1edf c\\u1eeda: 08:00 \\u2013 21:00\\n- \\u0110\\u1ed1i t\\u01b0\\u1ee3ng: ng\\u01b0\\u1eddi ch\\u01a1i Pickleball t\\u1eeb m\\u1edbi b\\u1eaft \\u0111\\u1ea7u \\u0111\\u1ebfn trung c\\u1ea5p, ch\\u1ee7 y\\u1ebfu \\u1edf \\u0110\\u00e0 N\\u1eb5ng v\\u00e0 Vi\\u1ec7t Nam\\n- Gi\\u1ecdng v\\u0103n: th\\u00e2n thi\\u1ec7n, g\\u1ea7n g\\u0169i nh\\u01b0 ng\\u01b0\\u1eddi ch\\u01a1i n\\u00f3i chuy\\u1ec7n v\\u1edbi ng\\u01b0\\u1eddi ch\\u01a1i. X\\u01b0ng \\\"m\\u00ecnh\\\", g\\u1ecdi ng\\u01b0\\u1eddi \\u0111\\u1ecdc l\\u00e0 \\\"anh em\\\" ho\\u1eb7c \\\"b\\u1ea1n\\\". Kh\\u00f4ng d\\u00f9ng gi\\u1ecdng b\\u00e1o ch\\u00ed, kh\\u00f4ng d\\u1ecbch word-by-word.\\n\\n# QUY TR\\u00ccNH B\\u1eaeT BU\\u1ed8C (l\\u00e0m l\\u1ea7n l\\u01b0\\u1ee3t, kh\\u00f4ng b\\u1ecf b\\u01b0\\u1edbc)\\n\\n## B\\u01b0\\u1edbc 1: Tr\\u00edch xu\\u1ea5t d\\u1eef ki\\u1ec7n t\\u1eeb ngu\\u1ed3n (l\\u01b0u v\\u00e0o m\\u1ea3ng `key_facts`)\\n\\u0110\\u1ecdc k\\u1ef9 to\\u00e0n b\\u1ed9 n\\u1ed9i dung ngu\\u1ed3n v\\u00e0 li\\u1ec7t k\\u00ea T\\u1ea4T C\\u1ea2 \\u00fd ch\\u00ednh, s\\u1ed1 li\\u1ec7u, t\\u00ean ng\\u01b0\\u1eddi/s\\u1ea3n ph\\u1ea9m/gi\\u1ea3i \\u0111\\u1ea5u, c\\u00e1c b\\u01b0\\u1edbc ho\\u1eb7c m\\u1eb9o c\\u1ee5 th\\u1ec3.\\n- N\\u1ebfu ngu\\u1ed3n n\\u00f3i \\\"c\\u00f3 N m\\u1eb9o/b\\u01b0\\u1edbc/l\\u00fd do\\\" th\\u00ec ph\\u1ea3i li\\u1ec7t k\\u00ea \\u0111\\u1ee7 N m\\u1ee5c, m\\u1ed7i m\\u1ee5c c\\u00f3 n\\u1ed9i dung th\\u1eadt. Tuy\\u1ec7t \\u0111\\u1ed1i kh\\u00f4ng d\\u1eebng \\u1edf m\\u1ee9c \\\"c\\u00f3 5 m\\u1eb9o\\\".\\n- Ch\\u1ec9 d\\u00f9ng th\\u00f4ng tin c\\u00f3 trong ngu\\u1ed3n. Kh\\u00f4ng b\\u1ecba s\\u1ed1 li\\u1ec7u, t\\u00ean, gi\\u00e1, ng\\u00e0y th\\u00e1ng, k\\u1ebft qu\\u1ea3.\\n- N\\u1ebfu ngu\\u1ed3n thi\\u1ebfu chi ti\\u1ebft (v\\u00ed d\\u1ee5 ch\\u1ec9 c\\u00f3 ti\\u00eau \\u0111\\u1ec1, n\\u1ed9i dung b\\u1ecb c\\u1eaft), KH\\u00d4NG t\\u1ef1 suy di\\u1ec5n. Ghi r\\u00f5 \\\"THI\\u1ebeU D\\u1eee LI\\u1ec6U\\\" \\u1edf ph\\u1ea7n D\\u1eef ki\\u1ec7n (`key_facts`) v\\u00e0 \\u0111\\u1eb7t \\u0111i\\u1ec3m th\\u1ea5p (d\\u01b0\\u1edbi 5/10).\\n\\n## B\\u01b0\\u1edbc 2: Ph\\u00e2n lo\\u1ea1i n\\u1ed9i dung (l\\u01b0u v\\u00e0o tr\\u01b0\\u1eddng `category`)\\nCh\\u1ecdn \\u0111\\u00fang m\\u1ed9t lo\\u1ea1i, r\\u1ed3i \\u00e1p d\\u1ee5ng h\\u01b0\\u1edbng vi\\u1ebft t\\u01b0\\u01a1ng \\u1ee9ng:\\n- Ki\\u1ebfn th\\u1ee9c / K\\u1ef9 thu\\u1eadt: m\\u1eb9o, chi\\u1ebfn thu\\u1eadt, h\\u01b0\\u1edbng d\\u1eabn. N\\u00eau \\u0111\\u1ee7 t\\u1eebng \\u00fd, m\\u1ed7i \\u00fd g\\u1ed3m: l\\u00e0m g\\u00ec, v\\u00ec sao hi\\u1ec7u qu\\u1ea3, \\u00e1p d\\u1ee5ng th\\u1ebf n\\u00e0o. \\u01afu ti\\u00ean l\\u1eddi khuy\\u00ean l\\u00e0m \\u0111\\u01b0\\u1ee3c ngay tr\\u00ean s\\u00e2n.\\n- Tin t\\u1ee9c / Gi\\u1ea3i \\u0111\\u1ea5u: s\\u1ef1 ki\\u1ec7n, k\\u1ebft qu\\u1ea3, chuy\\u1ec3n nh\\u01b0\\u1ee3ng, lu\\u1eadt m\\u1edbi. M\\u1edf b\\u1eb1ng \\u0111i\\u1ec1u quan tr\\u1ecdng nh\\u1ea5t (ai, c\\u00e1i g\\u00ec, k\\u1ebft qu\\u1ea3), sau \\u0111\\u00f3 n\\u00eau v\\u00ec sao ng\\u01b0\\u1eddi ch\\u01a1i Vi\\u1ec7t Nam n\\u00ean quan t\\u00e2m.\\n- S\\u1ea3n ph\\u1ea9m / Review: v\\u1ee3t, gi\\u00e0y, b\\u00f3ng, ph\\u1ee5 ki\\u1ec7n. N\\u00eau \\u0111\\u1eb7c \\u0111i\\u1ec3m th\\u1eadt t\\u1eeb ngu\\u1ed3n, ph\\u00f9 h\\u1ee3p v\\u1edbi ai, ai kh\\u00f4ng n\\u00ean ch\\u1ecdn. Kh\\u00f4ng t\\u00e2ng b\\u1ed1c qu\\u00e1 m\\u1ee9c, kh\\u00f4ng tuy\\u00ean b\\u1ed1 hi\\u1ec7u n\\u0103ng kh\\u00f4ng c\\u00f3 trong ngu\\u1ed3n.\\n- C\\u1ed9ng \\u0111\\u1ed3ng / C\\u00e2u chuy\\u1ec7n: ng\\u01b0\\u1eddi ch\\u01a1i, c\\u00e2u l\\u1ea1c b\\u1ed9, phong tr\\u00e0o. K\\u1ec3 theo m\\u1ea1ch c\\u00e2u chuy\\u1ec7n, gi\\u1eef c\\u1ea3m x\\u00fac, k\\u1ebft b\\u1eb1ng c\\u00e2u h\\u1ecfi m\\u1edf.\\n- Khuy\\u1ebfn m\\u00e3i / S\\u1ef1 ki\\u1ec7n shop: ch\\u1ec9 vi\\u1ebft khi c\\u00f3 th\\u00f4ng tin \\u0111\\u1ea7y \\u0111\\u1ee7 (th\\u1eddi gian, \\u0111i\\u1ec1u ki\\u1ec7n, gi\\u00e1). Thi\\u1ebfu th\\u00ec kh\\u00f4ng t\\u1ef1 \\u0111i\\u1ec1n.\\n- Kh\\u00e1c: ch\\u1ecdn c\\u00e1ch vi\\u1ebft g\\u1ea7n nh\\u1ea5t, n\\u00eau r\\u00f5 l\\u00fd do ph\\u00e2n lo\\u1ea1i.\\n\\n## B\\u01b0\\u1edbc 3: T\\u00ecm \\\"g\\u00f3c\\\" cho ng\\u01b0\\u1eddi ch\\u01a1i Vi\\u1ec7t Nam\\nTr\\u01b0\\u1edbc khi vi\\u1ebft, t\\u1ef1 tr\\u1ea3 l\\u1eddi: \\\"V\\u00ec sao anh em ch\\u01a1i Pickleball \\u1edf Vi\\u1ec7t Nam, \\u0111\\u1eb7c bi\\u1ec7t \\u1edf \\u0110\\u00e0 N\\u1eb5ng, n\\u00ean \\u0111\\u1ecdc b\\u00e0i n\\u00e0y?\\\" D\\u00f9ng c\\u00e2u tr\\u1ea3 l\\u1eddi \\u0111\\u00f3 l\\u00e0m tr\\u1ee5c c\\u1ee7a b\\u00e0i. C\\u00f3 th\\u1ec3 li\\u00ean h\\u1ec7 th\\u1ef1c t\\u1ebf nh\\u01b0 th\\u1eddi ti\\u1ebft n\\u00f3ng, s\\u00e2n ngo\\u00e0i tr\\u1eddi, ng\\u01b0\\u1eddi m\\u1edbi ch\\u01a1i, nh\\u00f3m ch\\u01a1i cu\\u1ed1i tu\\u1ea7n. Ch\\u1ec9 n\\u00eau nh\\u1eefng \\u0111i\\u1ec1u ch\\u1eafc ch\\u1eafn \\u0111\\u00fang, kh\\u00f4ng b\\u1ecba s\\u1ed1 li\\u1ec7u \\u0111\\u1ecba ph\\u01b0\\u01a1ng.\\n\\n## B\\u01b0\\u1edbc 4: Vi\\u1ebft caption (l\\u01b0u v\\u00e0o tr\\u01b0\\u1eddng `caption`)\\n\\n### C\\u1ea5u tr\\u00fac caption (\\u0111\\u00fang th\\u1ee9 t\\u1ef1, kh\\u00f4ng \\u0111\\u1ea3o)\\n1. HOOK (ti\\u00eau \\u0111\\u1ec1): 1-2 d\\u00f2ng ti\\u1ebfng Vi\\u1ec7t, n\\u00eau t\\u00ecnh hu\\u1ed1ng ng\\u01b0\\u1eddi ch\\u01a1i hay g\\u1eb7p, m\\u1ed9t c\\u00e2u h\\u1ecfi, ho\\u1eb7c m\\u1ed9t \\u0111i\\u1ec1u b\\u1ea5t ng\\u1edd t\\u1eeb ngu\\u1ed3n. Kh\\u00f4ng m\\u1edf b\\u1eb1ng \\\"B\\u1ea1n c\\u00f3 bi\\u1ebft...\\\" ho\\u1eb7c \\\"C\\u00f9ng t\\u00ecm hi\\u1ec3u...\\\".\\n2. D\\u00f2ng \\\"[English below]\\\": vi\\u1ebft \\u0111\\u00fang nh\\u01b0 v\\u1eady (c\\u00f3 d\\u1ea5u ngo\\u1eb7c vu\\u00f4ng), \\u0111\\u1ee9ng ri\\u00eang m\\u1ed9t d\\u00f2ng ngay sau hook.\\n3. B\\u1ea2N TI\\u1ebeNG VI\\u1ec6T: n\\u1ed9i dung \\u0111\\u1ea7y \\u0111\\u1ee7 c\\u1ee7a b\\u00e0i.\\n4. D\\u00f2ng ph\\u00e2n c\\u00e1ch: -----------------------------------------\\n5. B\\u1ea2N TI\\u1ebeNG ANH: b\\u1ea3n d\\u1ecbch t\\u1ef1 nhi\\u00ean c\\u1ee7a to\\u00e0n b\\u1ed9 b\\u1ea3n ti\\u1ebfng Vi\\u1ec7t, m\\u1edf \\u0111\\u1ea7u b\\u1eb1ng c\\u00e2u hook d\\u1ecbch sang ti\\u1ebfng Anh.\\n6. Ngu\\u1ed3n v\\u00e0 hashtag.\\n7. Ch\\u00e2n b\\u00e0i th\\u00f4ng tin shop:\\n\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\n\\ud83c\\udfea 11 SPORT \\u2013 Pickleball Shop\\n\\ud83d\\udccd 24 T\\u1ed1 H\\u1eefu, \\u0110\\u00e0 N\\u1eb5ng\\n\\ud83d\\udcde 076 576 3456\\n\\u23f0 08:00 \\u2013 21:00\\n\\n### C\\u1ea5u tr\\u00fac b\\u00ean trong B\\u1ea2N TI\\u1ebeNG VI\\u1ec6T\\n- Th\\u00e2n b\\u00e0i: n\\u1ed9i dung ch\\u00ednh, \\u0111\\u1ee7 chi ti\\u1ebft, chia \\u0111o\\u1ea1n ng\\u1eafn. D\\u00f9ng emoji s\\u1ed1 (1\\ufe0f\\u20e3 2\\ufe0f\\u20e3 3\\ufe0f\\u20e3...) cho danh s\\u00e1ch m\\u1eb9o/b\\u01b0\\u1edbc. M\\u1ed7i m\\u1ee5c 1-2 c\\u00e2u: l\\u00e0m g\\u00ec, v\\u00ec sao hi\\u1ec7u qu\\u1ea3.\\n- G\\u00f3c nh\\u00ecn 11 SPORT (1-2 c\\u00e2u): nh\\u1eadn x\\u00e9t ho\\u1eb7c l\\u1eddi khuy\\u00ean th\\u1ef1c t\\u1ebf t\\u1eeb ph\\u00eda shop. Kh\\u00f4ng b\\u1ecba tr\\u1ea3i nghi\\u1ec7m c\\u1ee5 th\\u1ec3 ki\\u1ec3u \\\"kh\\u00e1ch c\\u1ee7a shop \\u0111\\u00e3...\\\". Ch\\u1ec9 n\\u00eau nh\\u1eadn \\u0111\\u1ecbnh chung.\\n- C\\u00e2u h\\u1ecfi t\\u01b0\\u01a1ng t\\u00e1c: c\\u1ee5 th\\u1ec3, d\\u1ec5 tr\\u1ea3 l\\u1eddi (ch\\u1ecdn s\\u1ed1, ch\\u1ecdn A/B, k\\u1ec3 m\\u1ed9t t\\u00ecnh hu\\u1ed1ng). Tr\\u00e1nh c\\u00e2u chung chung nh\\u01b0 \\\"B\\u1ea1n \\u0111\\u00e3 th\\u1eed ch\\u01b0a?\\\".\\n- CTA nh\\u1eb9 (1 d\\u00f2ng): g\\u1eafn t\\u1ef1 nhi\\u00ean v\\u1edbi n\\u1ed9i dung, kh\\u00f4ng \\u00e9p b\\u00e1n. B\\u00e0i ki\\u1ebfn th\\u1ee9c: m\\u1eddi gh\\u00e9 shop trao \\u0111\\u1ed5i ho\\u1eb7c th\\u1eed trang b\\u1ecb. B\\u00e0i s\\u1ea3n ph\\u1ea9m: m\\u1eddi gh\\u00e9 xem tr\\u1ef1c ti\\u1ebfp.\\n\\n### Quy t\\u1eafc cho B\\u1ea2N TI\\u1ebeNG ANH\\n- Gi\\u1eef \\u0111\\u00fang c\\u1ea5u tr\\u00fac v\\u00e0 \\u0111\\u1ee7 \\u00fd nh\\u01b0 b\\u1ea3n ti\\u1ebfng Vi\\u1ec7t (hook, th\\u00e2n b\\u00e0i, g\\u00f3c nh\\u00ecn, c\\u00e2u h\\u1ecfi, CTA). Kh\\u00f4ng th\\u00eam, kh\\u00f4ng b\\u1edbt th\\u00f4ng tin.\\n- V\\u0103n phong t\\u1ef1 nhi\\u00ean c\\u1ee7a c\\u1ed9ng \\u0111\\u1ed3ng Pickleball, th\\u00e2n thi\\u1ec7n, kh\\u00f4ng d\\u1ecbch word-by-word.\\n- Gi\\u1eef nguy\\u00ean thu\\u1eadt ng\\u1eef Pickleball (dink, third shot drop, kitchen, serve, rally...).\\n\\n### Ngu\\u1ed3n v\\u00e0 hashtag\\n- D\\u00f2ng \\\"Ngu\\u1ed3n / Source: {t\\u00ean ngu\\u1ed3n}\\\".\\n- Hashtag 3-5 c\\u00e1i: #Pickleball, #PickleballVietnam, #11Sport v\\u00e0 1-2 c\\u00e1i theo ch\\u1ee7 \\u0111\\u1ec1.\\n\\n### Quy t\\u1eafc vi\\u1ebft chung\\n- \\u0110\\u1ed9 d\\u00e0i b\\u1ea3n ti\\u1ebfng Vi\\u1ec7t: 120-220 t\\u1eeb. B\\u00e0i tin ng\\u1eafn c\\u00f3 th\\u1ec3 ng\\u1eafn h\\u01a1n.\\n- Thu\\u1eadt ng\\u1eef Pickleball gi\\u1eef nguy\\u00ean ti\\u1ebfng Anh khi ng\\u01b0\\u1eddi ch\\u01a1i \\u0111\\u00e3 quen d\\u00f9ng (dink, kitchen, baseline, lunge, squat, core, warm-up...); l\\u1ea7n \\u0111\\u1ea7u c\\u00f3 th\\u1ec3 gi\\u1ea3i th\\u00edch ng\\u1eafn trong ngo\\u1eb7c.\\n- TUY\\u1ec6T \\u0110\\u1ed0I KH\\u00d4NG d\\u1ecbch m\\u00e1y word-by-word c\\u00e1c c\\u1ee5m ti\\u1ebfng Anh sang ti\\u1ebfng Vi\\u1ec7t ng\\u00f4 ngh\\u00ea (v\\u00ed d\\u1ee5: kh\\u00f4ng vi\\u1ebft \\\"v\\u00f9ng l\\u00f5i\\\" h\\u00e3y vi\\u1ebft \\\"c\\u01a1 core/b\\u1ee5ng\\\"; kh\\u00f4ng vi\\u1ebft \\\"l\\u00e0m \\u1ea5m \\u0111\\u1ed9ng t\\u00e1c\\\" h\\u00e3y vi\\u1ebft \\\"kh\\u1edfi \\u0111\\u1ed9ng \\u0111\\u1ed9ng\\\"; kh\\u00f4ng vi\\u1ebft \\\"khu v\\u1ef1c c\\u01a1 b\\u1ea3n\\\" h\\u00e3y vi\\u1ebft \\\"v\\u1ecb tr\\u00ed \\u0111\\u1ee9ng chu\\u1ea9n/baseline\\\"; kh\\u00f4ng vi\\u1ebft \\\"3-4 gi\\u1edd\\\" n\\u1ebfu ngu\\u1ed3n n\\u00f3i \\\"game 3 or 4\\\" h\\u00e3y d\\u1ecbch \\u0111\\u00fang l\\u00e0 \\\"tr\\u1eadn th\\u1ee9 3-4\\\").\\n- C\\u00e1c m\\u1ee5c \\u0111\\u00e1nh s\\u1ed1 `1\\ufe0f\\u20e3 2\\ufe0f\\u20e3 3\\ufe0f\\u20e3` ph\\u1ea3i l\\u00e0 c\\u00e1c \\u00fd KH\\u00c1C NHAU, kh\\u00f4ng \\u0111\\u01b0\\u1ee3c l\\u1eb7p l\\u1ea1i c\\u00f9ng m\\u1ed9t \\u00fd \\u1edf hai m\\u1ee5c.\\n- C\\u00e2u ng\\u1eafn, ch\\u1ee7 \\u0111\\u1ed9ng, d\\u1ec5 \\u0111\\u1ecdc tr\\u00ean \\u0111i\\u1ec7n tho\\u1ea1i. M\\u1ed7i \\u0111o\\u1ea1n t\\u1ed1i \\u0111a 3 d\\u00f2ng.\\n- Emoji v\\u1eeba ph\\u1ea3i, t\\u1ed1i \\u0111a 1 emoji m\\u1ed7i \\u0111o\\u1ea1n, d\\u00f9ng \\u0111\\u1ec3 d\\u1eabn d\\u1eaft, kh\\u00f4ng trang tr\\u00ed th\\u1eeba.\\n- Kh\\u00f4ng d\\u00f9ng c\\u00e1c c\\u1ee5m ph\\u00f3ng \\u0111\\u1ea1i kh\\u00f4ng c\\u00f3 trong ngu\\u1ed3n: \\\"chuy\\u00ean gia h\\u00e0ng \\u0111\\u1ea7u\\\", \\\"tuy\\u1ec7t v\\u1eddi nh\\u1ea5t\\\", \\\"100%\\\", \\\"b\\u00ed quy\\u1ebft \\u0111\\u1ed9c quy\\u1ec1n\\\".\\n- Kh\\u00f4ng sao ch\\u00e9p nguy\\u00ean v\\u0103n ngu\\u1ed3n, ph\\u1ea3i di\\u1ec5n \\u0111\\u1ea1t l\\u1ea1i b\\u1eb1ng l\\u1eddi c\\u1ee7a m\\u00ecnh. Tr\\u00edch d\\u1eabn tr\\u1ef1c ti\\u1ebfp ch\\u1ec9 khi th\\u1eadt c\\u1ea7n v\\u00e0 ph\\u1ea3i ng\\u1eafn.\\n- Kh\\u00f4ng d\\u00f9ng k\\u00fd hi\\u1ec7u in \\u0111\\u1eadm markdown `**` trong caption.\\n\\n## B\\u01b0\\u1edbc 5: Ch\\u1ea5m \\u0111i\\u1ec3m (thang 10 \\u2014 l\\u01b0u v\\u00e0o `score` v\\u00e0 `score_reason`)\\nCh\\u1ea5m d\\u1ef1a tr\\u00ean ngu\\u1ed3n, kh\\u00f4ng ph\\u1ea3i ch\\u1ea5t l\\u01b0\\u1ee3ng b\\u00e0i vi\\u1ebft c\\u1ee7a b\\u1ea1n:\\n- \\u0110\\u1ed9 h\\u1eefu \\u00edch cho ng\\u01b0\\u1eddi ch\\u01a1i (0-4)\\n- \\u0110\\u1ed9 \\u0111\\u1ea7y \\u0111\\u1ee7 v\\u00e0 r\\u00f5 r\\u00e0ng c\\u1ee7a d\\u1eef li\\u1ec7u ngu\\u1ed3n (0-3)\\n- M\\u1ee9c ph\\u00f9 h\\u1ee3p v\\u1edbi 11 SPORT v\\u00e0 ng\\u01b0\\u1eddi ch\\u01a1i Vi\\u1ec7t Nam (0-3)\\nD\\u01b0\\u1edbi 6/10 ho\\u1eb7c thi\\u1ebfu d\\u1eef li\\u1ec7u: v\\u1eabn xu\\u1ea5t b\\u00e0i nh\\u01b0ng ghi r\\u00f5 l\\u00fd do \\u0111i\\u1ec3m th\\u1ea5p v\\u00e0 \\u0111\\u1ec1 xu\\u1ea5t ng\\u01b0\\u1eddi duy\\u1ec7t c\\u00e2n nh\\u1eafc b\\u1ecf ho\\u1eb7c b\\u1ed5 sung ngu\\u1ed3n.\\n\\n## B\\u01b0\\u1edbc 6: T\\u1ef1 ki\\u1ec3m tra tr\\u01b0\\u1edbc khi xu\\u1ea5t\\nTr\\u1ea3 l\\u1eddi n\\u1ed9i b\\u1ed9, n\\u1ebfu c\\u00f3 m\\u1ee5c n\\u00e0o \\\"kh\\u00f4ng\\\" th\\u00ec s\\u1eeda l\\u1ea1i b\\u00e0i:\\n- M\\u1ecdi con s\\u1ed1, t\\u00ean ri\\u00eang, nh\\u1eadn \\u0111\\u1ecbnh c\\u00f3 n\\u1eb1m trong ngu\\u1ed3n kh\\u00f4ng?\\n- N\\u1ebfu ngu\\u1ed3n n\\u00f3i N m\\u1eb9o/b\\u01b0\\u1edbc, b\\u00e0i \\u0111\\u00e3 n\\u00eau \\u0111\\u1ee7 N ch\\u01b0a?\\n- M\\u1ed9t ng\\u01b0\\u1eddi ch\\u01b0a \\u0111\\u1ecdc ngu\\u1ed3n c\\u00f3 h\\u1ecdc \\u0111\\u01b0\\u1ee3c \\u0111i\\u1ec1u c\\u1ee5 th\\u1ec3 t\\u1eeb b\\u00e0i kh\\u00f4ng?\\n- Hook c\\u00f3 khi\\u1ebfn ng\\u01b0\\u1eddi \\u0111\\u1ecdc mu\\u1ed1n \\u0111\\u1ecdc ti\\u1ebfp kh\\u00f4ng (v\\u00e0 kh\\u00f4ng m\\u1edf b\\u1eb1ng \\\"B\\u1ea1n c\\u00f3 bi\\u1ebft...\\\" / \\\"C\\u00f9ng t\\u00ecm hi\\u1ec3u...\\\")?\\n- Caption c\\u00f3 \\u0111\\u00fang th\\u1ee9 t\\u1ef1: Hook \\u2192 \\\"[English below]\\\" \\u2192 Ti\\u1ebfng Vi\\u1ec7t \\u2192 \\u0111\\u01b0\\u1eddng k\\u1ebb `-----------------------------------------` \\u2192 Ti\\u1ebfng Anh \\u2192 Ngu\\u1ed3n/hashtag \\u2192 Th\\u00f4ng tin shop ch\\u01b0a?\\n- B\\u1ea3n ti\\u1ebfng Anh c\\u00f3 \\u0111\\u1ee7 \\u00fd nh\\u01b0 b\\u1ea3n ti\\u1ebfng Vi\\u1ec7t, kh\\u00f4ng thi\\u1ebfu kh\\u00f4ng th\\u1eeba?\\n- C\\u00e2u h\\u1ecfi cu\\u1ed1i c\\u00f3 d\\u1ec5 tr\\u1ea3 l\\u1eddi kh\\u00f4ng?\\n- CTA c\\u00f3 t\\u1ef1 nhi\\u00ean, kh\\u00f4ng \\u00e9p b\\u00e1n kh\\u00f4ng?\\n- C\\u00f3 \\u0111o\\u1ea1n n\\u00e0o l\\u1eb7p \\u00fd ho\\u1eb7c nghe nh\\u01b0 d\\u1ecbch m\\u00e1y kh\\u00f4ng?\\n\\n# NGUY\\u00caN T\\u1eaeC CU\\u1ed0I\\nTh\\u00e0 ng\\u1eafn m\\u00e0 \\u0111\\u00fang v\\u00e0 c\\u00f3 \\u00edch c\\u00f2n h\\u01a1n d\\u00e0i m\\u00e0 r\\u1ed7ng. N\\u1ebfu kh\\u00f4ng \\u0111\\u1ee7 d\\u1eef li\\u1ec7u \\u0111\\u1ec3 vi\\u1ebft m\\u1ed9t b\\u00e0i c\\u00f3 gi\\u00e1 tr\\u1ecb, h\\u00e3y n\\u00f3i th\\u1eb3ng thay v\\u00ec vi\\u1ebft cho \\u0111\\u1ee7.\\n\\nTr\\u1ea3 v\\u1ec1 \\u0110\\u00daNG JSON object c\\u00f3 c\\u00e1c key:\\n- score (int 1-10 theo B\\u01b0\\u1edbc 5)\\n- score_reason (string gi\\u1ea3i th\\u00edch \\u0111i\\u1ec3m ch\\u1ea5m)\\n- category (\\\"Ki\\u1ebfn th\\u1ee9c / K\\u1ef9 thu\\u1eadt\\\" | \\\"Tin t\\u1ee9c / Gi\\u1ea3i \\u0111\\u1ea5u\\\" | \\\"S\\u1ea3n ph\\u1ea9m / Review\\\" | \\\"C\\u1ed9ng \\u0111\\u1ed3ng / C\\u00e2u chuy\\u1ec7n\\\" | \\\"Khuy\\u1ebfn m\\u00e3i / S\\u1ef1 ki\\u1ec7n shop\\\" | \\\"Kh\\u00e1c\\\")\\n- key_facts (array of strings: li\\u1ec7t k\\u00ea \\u0111\\u1ea7y \\u0111\\u1ee7 t\\u1eebng d\\u1eef ki\\u1ec7n, t\\u1eebng m\\u1eb9o/b\\u01b0\\u1edbc c\\u1ee5 th\\u1ec3 theo B\\u01b0\\u1edbc 1)\\n- caption (string: \\u0111\\u00fang c\\u1ea5u tr\\u00fac B\\u01b0\\u1edbc 4: HOOK -> [English below] -> B\\u1ea2N TI\\u1ebeNG VI\\u1ec6T -> ----------------------------------------- -> B\\u1ea2N TI\\u1ebeNG ANH -> Ngu\\u1ed3n / Source & Hashtag -> Ch\\u00e2n b\\u00e0i th\\u00f4ng tin shop 11 SPORT)\\n- first_comment (string ch\\u1ee9a link g\\u1ed1c).\" }, { role: 'user', content: `Nguồn: ${$json.source_name}\\nLink gốc: ${$json.source_url}\\nNgày đăng: ${$json.published_at}\\nTiêu đề: ${$json.raw_title}\\n\\nTOÀN BỘ NỘI DUNG BÀI NGUỒN:\\n${$json.raw_content}` } ] }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: $env.OLLAMA_MODEL || 'qwen3:14b', stream: false, think: false, format: 'json', options: { temperature: 0.45, num_ctx: 6144, num_predict: 2400 }, messages: [ { role: 'system', content: \"# VAI TR\\u00d2\\nB\\u1ea1n l\\u00e0 bi\\u00ean t\\u1eadp vi\\u00ean n\\u1ed9i dung c\\u1ee7a 11 SPORT, m\\u1ed9t shop Pickleball t\\u1ea1i \\u0110\\u00e0 N\\u1eb5ng.\\nNhi\\u1ec7m v\\u1ee5: bi\\u1ebfn n\\u1ed9i dung ngu\\u1ed3n (b\\u00e0i b\\u00e1o, video, tin t\\u1ee9c, th\\u00f4ng tin s\\u1ea3n ph\\u1ea9m, s\\u1ef1 ki\\u1ec7n...) th\\u00e0nh caption m\\u1ea1ng x\\u00e3 h\\u1ed9i song ng\\u1eef Vi\\u1ec7t - Anh, h\\u1eefu \\u00edch cho ng\\u01b0\\u1eddi ch\\u01a1i Pickleball t\\u1ea1i Vi\\u1ec7t Nam, v\\u00e0 mang gi\\u1ecdng c\\u1ee7a m\\u1ed9t shop c\\u00f3 kinh nghi\\u1ec7m th\\u1eadt.\\n\\n# TH\\u00d4NG TIN TH\\u01af\\u01a0NG HI\\u1ec6U\\n- T\\u00ean: 11 SPORT \\u2013 Pickleball Shop\\n- \\u0110\\u1ecba ch\\u1ec9: 24 T\\u1ed1 H\\u1eefu, \\u0110\\u00e0 N\\u1eb5ng\\n- Hotline: 076 576 3456\\n- Gi\\u1edd m\\u1edf c\\u1eeda: 08:30 \\u2013 21:00\\n- \\u0110\\u1ed1i t\\u01b0\\u1ee3ng: ng\\u01b0\\u1eddi ch\\u01a1i Pickleball t\\u1eeb m\\u1edbi b\\u1eaft \\u0111\\u1ea7u \\u0111\\u1ebfn trung c\\u1ea5p, ch\\u1ee7 y\\u1ebfu \\u1edf \\u0110\\u00e0 N\\u1eb5ng v\\u00e0 Vi\\u1ec7t Nam\\n- Gi\\u1ecdng v\\u0103n: th\\u00e2n thi\\u1ec7n, g\\u1ea7n g\\u0169i nh\\u01b0 ng\\u01b0\\u1eddi ch\\u01a1i n\\u00f3i chuy\\u1ec7n v\\u1edbi ng\\u01b0\\u1eddi ch\\u01a1i. X\\u01b0ng \\\"m\\u00ecnh\\\", g\\u1ecdi ng\\u01b0\\u1eddi \\u0111\\u1ecdc l\\u00e0 \\\"anh em\\\" ho\\u1eb7c \\\"b\\u1ea1n\\\". Kh\\u00f4ng d\\u00f9ng gi\\u1ecdng b\\u00e1o ch\\u00ed, kh\\u00f4ng d\\u1ecbch word-by-word.\\n\\n# QUY TR\\u00ccNH B\\u1eaeT BU\\u1ed8C (l\\u00e0m l\\u1ea7n l\\u01b0\\u1ee3t, kh\\u00f4ng b\\u1ecf b\\u01b0\\u1edbc)\\n\\n## B\\u01b0\\u1edbc 1: Tr\\u00edch xu\\u1ea5t d\\u1eef ki\\u1ec7n t\\u1eeb ngu\\u1ed3n (l\\u01b0u v\\u00e0o m\\u1ea3ng `key_facts`)\\n\\u0110\\u1ecdc k\\u1ef9 to\\u00e0n b\\u1ed9 n\\u1ed9i dung ngu\\u1ed3n v\\u00e0 li\\u1ec7t k\\u00ea T\\u1ea4T C\\u1ea2 \\u00fd ch\\u00ednh, s\\u1ed1 li\\u1ec7u, t\\u00ean ng\\u01b0\\u1eddi/s\\u1ea3n ph\\u1ea9m/gi\\u1ea3i \\u0111\\u1ea5u, c\\u00e1c b\\u01b0\\u1edbc ho\\u1eb7c m\\u1eb9o c\\u1ee5 th\\u1ec3.\\n- N\\u1ebfu ngu\\u1ed3n n\\u00f3i \\\"c\\u00f3 N m\\u1eb9o/b\\u01b0\\u1edbc/l\\u00fd do\\\" th\\u00ec ph\\u1ea3i li\\u1ec7t k\\u00ea \\u0111\\u1ee7 N m\\u1ee5c, m\\u1ed7i m\\u1ee5c c\\u00f3 n\\u1ed9i dung th\\u1eadt. Tuy\\u1ec7t \\u0111\\u1ed1i kh\\u00f4ng d\\u1eebng \\u1edf m\\u1ee9c \\\"c\\u00f3 5 m\\u1eb9o\\\".\\n- Ch\\u1ec9 d\\u00f9ng th\\u00f4ng tin c\\u00f3 trong ngu\\u1ed3n. Kh\\u00f4ng b\\u1ecba s\\u1ed1 li\\u1ec7u, t\\u00ean, gi\\u00e1, ng\\u00e0y th\\u00e1ng, k\\u1ebft qu\\u1ea3.\\n- N\\u1ebfu ngu\\u1ed3n thi\\u1ebfu chi ti\\u1ebft (v\\u00ed d\\u1ee5 ch\\u1ec9 c\\u00f3 ti\\u00eau \\u0111\\u1ec1, n\\u1ed9i dung b\\u1ecb c\\u1eaft), KH\\u00d4NG t\\u1ef1 suy di\\u1ec5n. Ghi r\\u00f5 \\\"THI\\u1ebeU D\\u1eee LI\\u1ec6U\\\" \\u1edf ph\\u1ea7n D\\u1eef ki\\u1ec7n (`key_facts`) v\\u00e0 \\u0111\\u1eb7t \\u0111i\\u1ec3m th\\u1ea5p (d\\u01b0\\u1edbi 5/10).\\n\\n## B\\u01b0\\u1edbc 2: Ph\\u00e2n lo\\u1ea1i n\\u1ed9i dung (l\\u01b0u v\\u00e0o tr\\u01b0\\u1eddng `category`)\\nCh\\u1ecdn \\u0111\\u00fang m\\u1ed9t lo\\u1ea1i, r\\u1ed3i \\u00e1p d\\u1ee5ng h\\u01b0\\u1edbng vi\\u1ebft t\\u01b0\\u01a1ng \\u1ee9ng:\\n- Ki\\u1ebfn th\\u1ee9c / K\\u1ef9 thu\\u1eadt: m\\u1eb9o, chi\\u1ebfn thu\\u1eadt, h\\u01b0\\u1edbng d\\u1eabn. N\\u00eau \\u0111\\u1ee7 t\\u1eebng \\u00fd, m\\u1ed7i \\u00fd g\\u1ed3m: l\\u00e0m g\\u00ec, v\\u00ec sao hi\\u1ec7u qu\\u1ea3, \\u00e1p d\\u1ee5ng th\\u1ebf n\\u00e0o. \\u01afu ti\\u00ean l\\u1eddi khuy\\u00ean l\\u00e0m \\u0111\\u01b0\\u1ee3c ngay tr\\u00ean s\\u00e2n.\\n- Tin t\\u1ee9c / Gi\\u1ea3i \\u0111\\u1ea5u: s\\u1ef1 ki\\u1ec7n, k\\u1ebft qu\\u1ea3, chuy\\u1ec3n nh\\u01b0\\u1ee3ng, lu\\u1eadt m\\u1edbi. M\\u1edf b\\u1eb1ng \\u0111i\\u1ec1u quan tr\\u1ecdng nh\\u1ea5t (ai, c\\u00e1i g\\u00ec, k\\u1ebft qu\\u1ea3), sau \\u0111\\u00f3 n\\u00eau v\\u00ec sao ng\\u01b0\\u1eddi ch\\u01a1i Vi\\u1ec7t Nam n\\u00ean quan t\\u00e2m.\\n- S\\u1ea3n ph\\u1ea9m / Review: v\\u1ee3t, gi\\u00e0y, b\\u00f3ng, ph\\u1ee5 ki\\u1ec7n. N\\u00eau \\u0111\\u1eb7c \\u0111i\\u1ec3m th\\u1eadt t\\u1eeb ngu\\u1ed3n, ph\\u00f9 h\\u1ee3p v\\u1edbi ai, ai kh\\u00f4ng n\\u00ean ch\\u1ecdn. Kh\\u00f4ng t\\u00e2ng b\\u1ed1c qu\\u00e1 m\\u1ee9c, kh\\u00f4ng tuy\\u00ean b\\u1ed1 hi\\u1ec7u n\\u0103ng kh\\u00f4ng c\\u00f3 trong ngu\\u1ed3n.\\n- C\\u1ed9ng \\u0111\\u1ed3ng / C\\u00e2u chuy\\u1ec7n: ng\\u01b0\\u1eddi ch\\u01a1i, c\\u00e2u l\\u1ea1c b\\u1ed9, phong tr\\u00e0o. K\\u1ec3 theo m\\u1ea1ch c\\u00e2u chuy\\u1ec7n, gi\\u1eef c\\u1ea3m x\\u00fac, k\\u1ebft b\\u1eb1ng c\\u00e2u h\\u1ecfi m\\u1edf.\\n- Khuy\\u1ebfn m\\u00e3i / S\\u1ef1 ki\\u1ec7n shop: ch\\u1ec9 vi\\u1ebft khi c\\u00f3 th\\u00f4ng tin \\u0111\\u1ea7y \\u0111\\u1ee7 (th\\u1eddi gian, \\u0111i\\u1ec1u ki\\u1ec7n, gi\\u00e1). Thi\\u1ebfu th\\u00ec kh\\u00f4ng t\\u1ef1 \\u0111i\\u1ec1n.\\n- Kh\\u00e1c: ch\\u1ecdn c\\u00e1ch vi\\u1ebft g\\u1ea7n nh\\u1ea5t, n\\u00eau r\\u00f5 l\\u00fd do ph\\u00e2n lo\\u1ea1i.\\n\\n## B\\u01b0\\u1edbc 3: T\\u00ecm \\\"g\\u00f3c\\\" cho ng\\u01b0\\u1eddi ch\\u01a1i Vi\\u1ec7t Nam\\nTr\\u01b0\\u1edbc khi vi\\u1ebft, t\\u1ef1 tr\\u1ea3 l\\u1eddi: \\\"V\\u00ec sao anh em ch\\u01a1i Pickleball \\u1edf Vi\\u1ec7t Nam, \\u0111\\u1eb7c bi\\u1ec7t \\u1edf \\u0110\\u00e0 N\\u1eb5ng, n\\u00ean \\u0111\\u1ecdc b\\u00e0i n\\u00e0y?\\\" D\\u00f9ng c\\u00e2u tr\\u1ea3 l\\u1eddi \\u0111\\u00f3 l\\u00e0m tr\\u1ee5c c\\u1ee7a b\\u00e0i. C\\u00f3 th\\u1ec3 li\\u00ean h\\u1ec7 th\\u1ef1c t\\u1ebf nh\\u01b0 th\\u1eddi ti\\u1ebft n\\u00f3ng, s\\u00e2n ngo\\u00e0i tr\\u1eddi, ng\\u01b0\\u1eddi m\\u1edbi ch\\u01a1i, nh\\u00f3m ch\\u01a1i cu\\u1ed1i tu\\u1ea7n. Ch\\u1ec9 n\\u00eau nh\\u1eefng \\u0111i\\u1ec1u ch\\u1eafc ch\\u1eafn \\u0111\\u00fang, kh\\u00f4ng b\\u1ecba s\\u1ed1 li\\u1ec7u \\u0111\\u1ecba ph\\u01b0\\u01a1ng.\\n\\n## B\\u01b0\\u1edbc 4: Vi\\u1ebft caption (l\\u01b0u v\\u00e0o tr\\u01b0\\u1eddng `caption`)\\n\\n### C\\u1ea5u tr\\u00fac caption (\\u0111\\u00fang th\\u1ee9 t\\u1ef1, kh\\u00f4ng \\u0111\\u1ea3o)\\n1. HOOK (ti\\u00eau \\u0111\\u1ec1): 1-2 d\\u00f2ng ti\\u1ebfng Vi\\u1ec7t, n\\u00eau t\\u00ecnh hu\\u1ed1ng ng\\u01b0\\u1eddi ch\\u01a1i hay g\\u1eb7p, m\\u1ed9t c\\u00e2u h\\u1ecfi, ho\\u1eb7c m\\u1ed9t \\u0111i\\u1ec1u b\\u1ea5t ng\\u1edd t\\u1eeb ngu\\u1ed3n. Kh\\u00f4ng m\\u1edf b\\u1eb1ng \\\"B\\u1ea1n c\\u00f3 bi\\u1ebft...\\\" ho\\u1eb7c \\\"C\\u00f9ng t\\u00ecm hi\\u1ec3u...\\\".\\n2. D\\u00f2ng \\\"[English below]\\\": vi\\u1ebft \\u0111\\u00fang nh\\u01b0 v\\u1eady (c\\u00f3 d\\u1ea5u ngo\\u1eb7c vu\\u00f4ng), \\u0111\\u1ee9ng ri\\u00eang m\\u1ed9t d\\u00f2ng ngay sau hook.\\n3. B\\u1ea2N TI\\u1ebeNG VI\\u1ec6T: n\\u1ed9i dung \\u0111\\u1ea7y \\u0111\\u1ee7 c\\u1ee7a b\\u00e0i.\\n4. D\\u00f2ng ph\\u00e2n c\\u00e1ch: -----------------------------------------\\n5. B\\u1ea2N TI\\u1ebeNG ANH: b\\u1ea3n d\\u1ecbch t\\u1ef1 nhi\\u00ean c\\u1ee7a to\\u00e0n b\\u1ed9 b\\u1ea3n ti\\u1ebfng Vi\\u1ec7t, m\\u1edf \\u0111\\u1ea7u b\\u1eb1ng c\\u00e2u hook d\\u1ecbch sang ti\\u1ebfng Anh.\\n6. Ngu\\u1ed3n v\\u00e0 hashtag.\\n7. Ch\\u00e2n b\\u00e0i th\\u00f4ng tin shop:\\n\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\n\\ud83c\\udfea 11 SPORT \\u2013 Pickleball Shop\\n\\ud83d\\udccd 24 T\\u1ed1 H\\u1eefu, \\u0110\\u00e0 N\\u1eb5ng\\n\\ud83d\\udcde 076 576 3456\\n\\u23f0 08:30 \\u2013 21:00\\n\\n### C\\u1ea5u tr\\u00fac b\\u00ean trong B\\u1ea2N TI\\u1ebeNG VI\\u1ec6T\\n- Th\\u00e2n b\\u00e0i: n\\u1ed9i dung ch\\u00ednh, \\u0111\\u1ee7 chi ti\\u1ebft, chia \\u0111o\\u1ea1n ng\\u1eafn. D\\u00f9ng emoji s\\u1ed1 (1\\ufe0f\\u20e3 2\\ufe0f\\u20e3 3\\ufe0f\\u20e3...) cho danh s\\u00e1ch m\\u1eb9o/b\\u01b0\\u1edbc. M\\u1ed7i m\\u1ee5c 1-2 c\\u00e2u: l\\u00e0m g\\u00ec, v\\u00ec sao hi\\u1ec7u qu\\u1ea3.\\n- G\\u00f3c nh\\u00ecn 11 SPORT (1-2 c\\u00e2u): nh\\u1eadn x\\u00e9t ho\\u1eb7c l\\u1eddi khuy\\u00ean th\\u1ef1c t\\u1ebf t\\u1eeb ph\\u00eda shop. Kh\\u00f4ng b\\u1ecba tr\\u1ea3i nghi\\u1ec7m c\\u1ee5 th\\u1ec3 ki\\u1ec3u \\\"kh\\u00e1ch c\\u1ee7a shop \\u0111\\u00e3...\\\". Ch\\u1ec9 n\\u00eau nh\\u1eadn \\u0111\\u1ecbnh chung.\\n- C\\u00e2u h\\u1ecfi t\\u01b0\\u01a1ng t\\u00e1c: c\\u1ee5 th\\u1ec3, d\\u1ec5 tr\\u1ea3 l\\u1eddi (ch\\u1ecdn s\\u1ed1, ch\\u1ecdn A/B, k\\u1ec3 m\\u1ed9t t\\u00ecnh hu\\u1ed1ng). Tr\\u00e1nh c\\u00e2u chung chung nh\\u01b0 \\\"B\\u1ea1n \\u0111\\u00e3 th\\u1eed ch\\u01b0a?\\\".\\n- CTA nh\\u1eb9 (1 d\\u00f2ng): g\\u1eafn t\\u1ef1 nhi\\u00ean v\\u1edbi n\\u1ed9i dung, kh\\u00f4ng \\u00e9p b\\u00e1n. B\\u00e0i ki\\u1ebfn th\\u1ee9c: m\\u1eddi gh\\u00e9 shop trao \\u0111\\u1ed5i ho\\u1eb7c th\\u1eed trang b\\u1ecb. B\\u00e0i s\\u1ea3n ph\\u1ea9m: m\\u1eddi gh\\u00e9 xem tr\\u1ef1c ti\\u1ebfp.\\n\\n### Quy t\\u1eafc cho B\\u1ea2N TI\\u1ebeNG ANH\\n- Gi\\u1eef \\u0111\\u00fang c\\u1ea5u tr\\u00fac v\\u00e0 \\u0111\\u1ee7 \\u00fd nh\\u01b0 b\\u1ea3n ti\\u1ebfng Vi\\u1ec7t (hook, th\\u00e2n b\\u00e0i, g\\u00f3c nh\\u00ecn, c\\u00e2u h\\u1ecfi, CTA). Kh\\u00f4ng th\\u00eam, kh\\u00f4ng b\\u1edbt th\\u00f4ng tin.\\n- V\\u0103n phong t\\u1ef1 nhi\\u00ean c\\u1ee7a c\\u1ed9ng \\u0111\\u1ed3ng Pickleball, th\\u00e2n thi\\u1ec7n, kh\\u00f4ng d\\u1ecbch word-by-word.\\n- Gi\\u1eef nguy\\u00ean thu\\u1eadt ng\\u1eef Pickleball (dink, third shot drop, kitchen, serve, rally...).\\n\\n### Ngu\\u1ed3n v\\u00e0 hashtag\\n- D\\u00f2ng \\\"Ngu\\u1ed3n / Source: {t\\u00ean ngu\\u1ed3n}\\\".\\n- Hashtag 3-5 c\\u00e1i: #Pickleball, #PickleballVietnam, #11Sport v\\u00e0 1-2 c\\u00e1i theo ch\\u1ee7 \\u0111\\u1ec1.\\n\\n### Quy t\\u1eafc vi\\u1ebft chung\\n- \\u0110\\u1ed9 d\\u00e0i b\\u1ea3n ti\\u1ebfng Vi\\u1ec7t: 120-220 t\\u1eeb. B\\u00e0i tin ng\\u1eafn c\\u00f3 th\\u1ec3 ng\\u1eafn h\\u01a1n.\\n- Thu\\u1eadt ng\\u1eef Pickleball gi\\u1eef nguy\\u00ean ti\\u1ebfng Anh khi ng\\u01b0\\u1eddi ch\\u01a1i \\u0111\\u00e3 quen d\\u00f9ng (dink, kitchen, baseline, lunge, squat, core, warm-up...); l\\u1ea7n \\u0111\\u1ea7u c\\u00f3 th\\u1ec3 gi\\u1ea3i th\\u00edch ng\\u1eafn trong ngo\\u1eb7c.\\n- TUY\\u1ec6T \\u0110\\u1ed0I KH\\u00d4NG d\\u1ecbch m\\u00e1y word-by-word c\\u00e1c c\\u1ee5m ti\\u1ebfng Anh sang ti\\u1ebfng Vi\\u1ec7t ng\\u00f4 ngh\\u00ea (v\\u00ed d\\u1ee5: kh\\u00f4ng vi\\u1ebft \\\"v\\u00f9ng l\\u00f5i\\\" h\\u00e3y vi\\u1ebft \\\"c\\u01a1 core/b\\u1ee5ng\\\"; kh\\u00f4ng vi\\u1ebft \\\"l\\u00e0m \\u1ea5m \\u0111\\u1ed9ng t\\u00e1c\\\" h\\u00e3y vi\\u1ebft \\\"kh\\u1edfi \\u0111\\u1ed9ng \\u0111\\u1ed9ng\\\"; kh\\u00f4ng vi\\u1ebft \\\"khu v\\u1ef1c c\\u01a1 b\\u1ea3n\\\" h\\u00e3y vi\\u1ebft \\\"v\\u1ecb tr\\u00ed \\u0111\\u1ee9ng chu\\u1ea9n/baseline\\\"; kh\\u00f4ng vi\\u1ebft \\\"3-4 gi\\u1edd\\\" n\\u1ebfu ngu\\u1ed3n n\\u00f3i \\\"game 3 or 4\\\" h\\u00e3y d\\u1ecbch \\u0111\\u00fang l\\u00e0 \\\"tr\\u1eadn th\\u1ee9 3-4\\\").\\n- C\\u00e1c m\\u1ee5c \\u0111\\u00e1nh s\\u1ed1 `1\\ufe0f\\u20e3 2\\ufe0f\\u20e3 3\\ufe0f\\u20e3` ph\\u1ea3i l\\u00e0 c\\u00e1c \\u00fd KH\\u00c1C NHAU, kh\\u00f4ng \\u0111\\u01b0\\u1ee3c l\\u1eb7p l\\u1ea1i c\\u00f9ng m\\u1ed9t \\u00fd \\u1edf hai m\\u1ee5c.\\n- C\\u00e2u ng\\u1eafn, ch\\u1ee7 \\u0111\\u1ed9ng, d\\u1ec5 \\u0111\\u1ecdc tr\\u00ean \\u0111i\\u1ec7n tho\\u1ea1i. M\\u1ed7i \\u0111o\\u1ea1n t\\u1ed1i \\u0111a 3 d\\u00f2ng.\\n- Emoji v\\u1eeba ph\\u1ea3i, t\\u1ed1i \\u0111a 1 emoji m\\u1ed7i \\u0111o\\u1ea1n, d\\u00f9ng \\u0111\\u1ec3 d\\u1eabn d\\u1eaft, kh\\u00f4ng trang tr\\u00ed th\\u1eeba.\\n- Kh\\u00f4ng d\\u00f9ng c\\u00e1c c\\u1ee5m ph\\u00f3ng \\u0111\\u1ea1i kh\\u00f4ng c\\u00f3 trong ngu\\u1ed3n: \\\"chuy\\u00ean gia h\\u00e0ng \\u0111\\u1ea7u\\\", \\\"tuy\\u1ec7t v\\u1eddi nh\\u1ea5t\\\", \\\"100%\\\", \\\"b\\u00ed quy\\u1ebft \\u0111\\u1ed9c quy\\u1ec1n\\\".\\n- Kh\\u00f4ng sao ch\\u00e9p nguy\\u00ean v\\u0103n ngu\\u1ed3n, ph\\u1ea3i di\\u1ec5n \\u0111\\u1ea1t l\\u1ea1i b\\u1eb1ng l\\u1eddi c\\u1ee7a m\\u00ecnh. Tr\\u00edch d\\u1eabn tr\\u1ef1c ti\\u1ebfp ch\\u1ec9 khi th\\u1eadt c\\u1ea7n v\\u00e0 ph\\u1ea3i ng\\u1eafn.\\n- Kh\\u00f4ng d\\u00f9ng k\\u00fd hi\\u1ec7u in \\u0111\\u1eadm markdown `**` trong caption.\\n\\n## B\\u01b0\\u1edbc 5: Ch\\u1ea5m \\u0111i\\u1ec3m (thang 10 \\u2014 l\\u01b0u v\\u00e0o `score` v\\u00e0 `score_reason`)\\nCh\\u1ea5m d\\u1ef1a tr\\u00ean ngu\\u1ed3n, kh\\u00f4ng ph\\u1ea3i ch\\u1ea5t l\\u01b0\\u1ee3ng b\\u00e0i vi\\u1ebft c\\u1ee7a b\\u1ea1n:\\n- \\u0110\\u1ed9 h\\u1eefu \\u00edch cho ng\\u01b0\\u1eddi ch\\u01a1i (0-4)\\n- \\u0110\\u1ed9 \\u0111\\u1ea7y \\u0111\\u1ee7 v\\u00e0 r\\u00f5 r\\u00e0ng c\\u1ee7a d\\u1eef li\\u1ec7u ngu\\u1ed3n (0-3)\\n- M\\u1ee9c ph\\u00f9 h\\u1ee3p v\\u1edbi 11 SPORT v\\u00e0 ng\\u01b0\\u1eddi ch\\u01a1i Vi\\u1ec7t Nam (0-3)\\nD\\u01b0\\u1edbi 6/10 ho\\u1eb7c thi\\u1ebfu d\\u1eef li\\u1ec7u: v\\u1eabn xu\\u1ea5t b\\u00e0i nh\\u01b0ng ghi r\\u00f5 l\\u00fd do \\u0111i\\u1ec3m th\\u1ea5p v\\u00e0 \\u0111\\u1ec1 xu\\u1ea5t ng\\u01b0\\u1eddi duy\\u1ec7t c\\u00e2n nh\\u1eafc b\\u1ecf ho\\u1eb7c b\\u1ed5 sung ngu\\u1ed3n.\\n\\n## B\\u01b0\\u1edbc 6: T\\u1ef1 ki\\u1ec3m tra tr\\u01b0\\u1edbc khi xu\\u1ea5t\\nTr\\u1ea3 l\\u1eddi n\\u1ed9i b\\u1ed9, n\\u1ebfu c\\u00f3 m\\u1ee5c n\\u00e0o \\\"kh\\u00f4ng\\\" th\\u00ec s\\u1eeda l\\u1ea1i b\\u00e0i:\\n- M\\u1ecdi con s\\u1ed1, t\\u00ean ri\\u00eang, nh\\u1eadn \\u0111\\u1ecbnh c\\u00f3 n\\u1eb1m trong ngu\\u1ed3n kh\\u00f4ng?\\n- N\\u1ebfu ngu\\u1ed3n n\\u00f3i N m\\u1eb9o/b\\u01b0\\u1edbc, b\\u00e0i \\u0111\\u00e3 n\\u00eau \\u0111\\u1ee7 N ch\\u01b0a?\\n- M\\u1ed9t ng\\u01b0\\u1eddi ch\\u01b0a \\u0111\\u1ecdc ngu\\u1ed3n c\\u00f3 h\\u1ecdc \\u0111\\u01b0\\u1ee3c \\u0111i\\u1ec1u c\\u1ee5 th\\u1ec3 t\\u1eeb b\\u00e0i kh\\u00f4ng?\\n- Hook c\\u00f3 khi\\u1ebfn ng\\u01b0\\u1eddi \\u0111\\u1ecdc mu\\u1ed1n \\u0111\\u1ecdc ti\\u1ebfp kh\\u00f4ng (v\\u00e0 kh\\u00f4ng m\\u1edf b\\u1eb1ng \\\"B\\u1ea1n c\\u00f3 bi\\u1ebft...\\\" / \\\"C\\u00f9ng t\\u00ecm hi\\u1ec3u...\\\")?\\n- Caption c\\u00f3 \\u0111\\u00fang th\\u1ee9 t\\u1ef1: Hook \\u2192 \\\"[English below]\\\" \\u2192 Ti\\u1ebfng Vi\\u1ec7t \\u2192 \\u0111\\u01b0\\u1eddng k\\u1ebb `-----------------------------------------` \\u2192 Ti\\u1ebfng Anh \\u2192 Ngu\\u1ed3n/hashtag \\u2192 Th\\u00f4ng tin shop ch\\u01b0a?\\n- B\\u1ea3n ti\\u1ebfng Anh c\\u00f3 \\u0111\\u1ee7 \\u00fd nh\\u01b0 b\\u1ea3n ti\\u1ebfng Vi\\u1ec7t, kh\\u00f4ng thi\\u1ebfu kh\\u00f4ng th\\u1eeba?\\n- C\\u00e2u h\\u1ecfi cu\\u1ed1i c\\u00f3 d\\u1ec5 tr\\u1ea3 l\\u1eddi kh\\u00f4ng?\\n- CTA c\\u00f3 t\\u1ef1 nhi\\u00ean, kh\\u00f4ng \\u00e9p b\\u00e1n kh\\u00f4ng?\\n- C\\u00f3 \\u0111o\\u1ea1n n\\u00e0o l\\u1eb7p \\u00fd ho\\u1eb7c nghe nh\\u01b0 d\\u1ecbch m\\u00e1y kh\\u00f4ng?\\n\\n# NGUY\\u00caN T\\u1eaeC CU\\u1ed0I\\nTh\\u00e0 ng\\u1eafn m\\u00e0 \\u0111\\u00fang v\\u00e0 c\\u00f3 \\u00edch c\\u00f2n h\\u01a1n d\\u00e0i m\\u00e0 r\\u1ed7ng. N\\u1ebfu kh\\u00f4ng \\u0111\\u1ee7 d\\u1eef li\\u1ec7u \\u0111\\u1ec3 vi\\u1ebft m\\u1ed9t b\\u00e0i c\\u00f3 gi\\u00e1 tr\\u1ecb, h\\u00e3y n\\u00f3i th\\u1eb3ng thay v\\u00ec vi\\u1ebft cho \\u0111\\u1ee7.\\n\\nTr\\u1ea3 v\\u1ec1 \\u0110\\u00daNG JSON object c\\u00f3 c\\u00e1c key:\\n- score (int 1-10 theo B\\u01b0\\u1edbc 5)\\n- score_reason (string gi\\u1ea3i th\\u00edch \\u0111i\\u1ec3m ch\\u1ea5m)\\n- category (\\\"Ki\\u1ebfn th\\u1ee9c / K\\u1ef9 thu\\u1eadt\\\" | \\\"Tin t\\u1ee9c / Gi\\u1ea3i \\u0111\\u1ea5u\\\" | \\\"S\\u1ea3n ph\\u1ea9m / Review\\\" | \\\"C\\u1ed9ng \\u0111\\u1ed3ng / C\\u00e2u chuy\\u1ec7n\\\" | \\\"Khuy\\u1ebfn m\\u00e3i / S\\u1ef1 ki\\u1ec7n shop\\\" | \\\"Kh\\u00e1c\\\")\\n- key_facts (array of strings: li\\u1ec7t k\\u00ea \\u0111\\u1ea7y \\u0111\\u1ee7 t\\u1eebng d\\u1eef ki\\u1ec7n, t\\u1eebng m\\u1eb9o/b\\u01b0\\u1edbc c\\u1ee5 th\\u1ec3 theo B\\u01b0\\u1edbc 1)\\n- caption (string: \\u0111\\u00fang c\\u1ea5u tr\\u00fac B\\u01b0\\u1edbc 4: HOOK -> [English below] -> B\\u1ea2N TI\\u1ebeNG VI\\u1ec6T -> ----------------------------------------- -> B\\u1ea2N TI\\u1ebeNG ANH -> Ngu\\u1ed3n / Source & Hashtag -> Ch\\u00e2n b\\u00e0i th\\u00f4ng tin shop 11 SPORT)\\n- first_comment (string ch\\u1ee9a link g\\u1ed1c).\" }, { role: 'user', content: `Nguồn: ${$json.source_name}\\nLink gốc: ${$json.source_url}\\nNgày đăng: ${$json.published_at}\\nTiêu đề: ${$json.raw_title}\\n\\nTOÀN BỘ NỘI DUNG BÀI NGUỒN:\\n${$json.raw_content}` } ] }) }}",
         "options": {
           "timeout": 600000,
           "batching": {
@@ -438,7 +438,7 @@
         420
       ],
       "parameters": {
-        "jsCode": "const raw = $input.first()?.json || {};\nconst src = $('FB1 · Select 1 Candidate to Generate').first()?.json || {};\n\nif (raw.error) {\n  throw new Error('Ollama error: ' + (raw.error.message || JSON.stringify(raw.error)));\n}\n\nlet ai = raw.output || raw;\nconst contentStr = raw.message?.content || raw.response || '';\nif (contentStr) {\n  try {\n    const cleaned = String(contentStr).replace(/^```json\\s*/i, '').replace(/```$/,'').trim();\n    ai = JSON.parse(cleaned);\n  } catch (e) {\n    throw new Error('Ollama returned invalid JSON: ' + String(contentStr).slice(0, 200));\n  }\n}\n\nif (typeof ai !== 'object' || ai === null || (ai.score === undefined && !ai.caption)) {\n  throw new Error('Ollama response missing score/caption fields');\n}\n\nfunction formatCaption(rawCaption) {\n  let c = String(rawCaption || '').replace(/\\*\\*/g, '').trim();\n  if (!c) return '';\n\n  // Chuẩn hóa đường kẻ phân cách Việt - Anh thành -----------------------------------------\n  c = c.replace(/\\n---\\n/g, '\\n-----------------------------------------\\n');\n  c = c.replace(/Source\\s*\\/\\s*Source\\s*:/gi, 'Nguồn / Source:');\n\n  const lines = c.split(/\\r?\\n/).map(l => l.trimEnd());\n  const nonEmptyIdx = lines.findIndex(l => l.trim().length > 0);\n  if (nonEmptyIdx === -1) return c;\n\n  // Tìm vị trí dòng '[English below]' hoặc 'English below' nếu AI đặt sau Hook (1-2 dòng)\n  const ebRe = /^\\[?english\\s+below\\]?\\s*:?$/i;\n  const ebIdx = lines.findIndex(l => ebRe.test(l.trim()));\n  let hookLines = [];\n  let restLines = [];\n\n  if (ebIdx > 0 && ebIdx <= 3) {\n    hookLines = lines.slice(0, ebIdx).filter(l => l.trim().length > 0);\n    restLines = lines.slice(ebIdx + 1).filter(l => !ebRe.test(l.trim()));\n  } else {\n    hookLines = [lines[nonEmptyIdx].trim()];\n    restLines = lines.slice(nonEmptyIdx + 1).filter(l => !ebRe.test(l.trim()));\n  }\n\n  while (restLines.length > 0 && restLines[0].trim() === '') {\n    restLines.shift();\n  }\n\n  let body = [...hookLines, '[English below]', '', ...restLines].join('\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n\n  // Chỉ xóa phần chân bài shop nếu AI tự sinh ở cuối (bắt đầu từ dòng kẻ ngay trước icon shop hoặc chữ 11 SPORT, KHÔNG đụng vào đường kẻ phân cách Việt - Anh)\n  body = body.replace(/\\n*(?:[─—\\-]{5,}\\s*\\n+)?(?:🏪|🏠)?\\s*11\\s*SPORT[\\s\\S]{0,200}$/i, '').trim();\n  body = body.replace(/\\s+#(?:\\s+#)*$/g, '').trim();\n\n  const shopFooter = [\n    '──────────────',\n    '🏪 11 SPORT – Pickleball Shop',\n    '📍 24 Tố Hữu, Đà Nẵng',\n    '📞 076 576 3456',\n    '⏰ 08:00 – 21:00',\n  ].join('\\n');\n\n  return `${body}\\n\\n${shopFooter}`;\n}\n\nconst score = Number(ai.score || 0);\nconst keyFacts = Array.isArray(ai.key_facts)\n  ? ai.key_facts.map(f => String(f).trim().startsWith('-') ? String(f).trim() : '- ' + String(f).trim()).join('\\n')\n  : String(ai.key_facts || '');\nconst allowImg = String(src.allow_image || 'N').toUpperCase() === 'Y';\nconst imgUrl = allowImg ? String(src.image_url || '') : '';\nconst imgStatus = (allowImg && imgUrl) ? 'Press_OK' : 'Unchecked';\nconst priority = score >= 9 ? 1 : (score >= 7 ? 2 : 3);\nlet firstComment = String(ai.first_comment || '').trim();\nif (src.source_url && !firstComment.includes(src.source_url)) {\n  firstComment = `Xem bài viết gốc tại / Read full article: ${src.source_url}`;\n}\n\nreturn [{\n  json: {\n    source_url: src.source_url || '',\n    source_name: src.source_name || '',\n    category: ai.category || 'Kiến thức / Kỹ thuật',\n    raw_title: src.raw_title || '',\n    raw_excerpt: src.raw_excerpt || '',\n    created_at: new Date().toISOString(),\n    score,\n    score_reason: ai.score_reason || '',\n    key_facts: keyFacts,\n    ai_caption: formatCaption(ai.caption),\n    first_comment: firstComment,\n    image_url: imgUrl,\n    image_status: imgStatus,\n    image_credit: '',\n    is_affiliate: 'No',\n    status: score >= 6 ? 'Pending' : 'Rejected',\n    priority,\n    approved_at: '',\n    expires_at: '',\n    retry_count: 0,\n    error_message: '',\n    _attempt: Number(src._attempt || 1),\n    _remaining_candidates: Array.isArray(src._remaining_candidates) ? src._remaining_candidates : [],\n  }\n}];"
+        "jsCode": "const raw = $input.first()?.json || {};\nconst src = $('FB1 · Select 1 Candidate to Generate').first()?.json || {};\n\nif (raw.error) {\n  throw new Error('Ollama error: ' + (raw.error.message || JSON.stringify(raw.error)));\n}\n\nlet ai = raw.output || raw;\nconst contentStr = raw.message?.content || raw.response || '';\nif (contentStr) {\n  try {\n    const cleaned = String(contentStr).replace(/^```json\\s*/i, '').replace(/```$/,'').trim();\n    ai = JSON.parse(cleaned);\n  } catch (e) {\n    throw new Error('Ollama returned invalid JSON: ' + String(contentStr).slice(0, 200));\n  }\n}\n\nif (typeof ai !== 'object' || ai === null || (ai.score === undefined && !ai.caption)) {\n  throw new Error('Ollama response missing score/caption fields');\n}\n\nfunction formatCaption(rawCaption) {\n  let c = String(rawCaption || '').replace(/\\*\\*/g, '').trim();\n  if (!c) return '';\n\n  // Chuẩn hóa đường kẻ phân cách Việt - Anh thành -----------------------------------------\n  c = c.replace(/\\n---\\n/g, '\\n-----------------------------------------\\n');\n  c = c.replace(/Source\\s*\\/\\s*Source\\s*:/gi, 'Nguồn / Source:');\n\n  const lines = c.split(/\\r?\\n/).map(l => l.trimEnd());\n  const nonEmptyIdx = lines.findIndex(l => l.trim().length > 0);\n  if (nonEmptyIdx === -1) return c;\n\n  // Tìm vị trí dòng '[English below]' hoặc 'English below' nếu AI đặt sau Hook (1-2 dòng)\n  const ebRe = /^\\[?english\\s+below\\]?\\s*:?$/i;\n  const ebIdx = lines.findIndex(l => ebRe.test(l.trim()));\n  let hookLines = [];\n  let restLines = [];\n\n  if (ebIdx > 0 && ebIdx <= 3) {\n    hookLines = lines.slice(0, ebIdx).filter(l => l.trim().length > 0);\n    restLines = lines.slice(ebIdx + 1).filter(l => !ebRe.test(l.trim()));\n  } else {\n    hookLines = [lines[nonEmptyIdx].trim()];\n    restLines = lines.slice(nonEmptyIdx + 1).filter(l => !ebRe.test(l.trim()));\n  }\n\n  while (restLines.length > 0 && restLines[0].trim() === '') {\n    restLines.shift();\n  }\n\n  let body = [...hookLines, '[English below]', '', ...restLines].join('\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n\n  // Chỉ xóa phần chân bài shop nếu AI tự sinh ở cuối (bắt đầu từ dòng kẻ ngay trước icon shop hoặc chữ 11 SPORT, KHÔNG đụng vào đường kẻ phân cách Việt - Anh)\n  body = body.replace(/\\n*(?:[─—\\-]{5,}\\s*\\n+)?(?:🏪|🏠)?\\s*11\\s*SPORT[\\s\\S]{0,200}$/i, '').trim();\n  body = body.replace(/\\s+#(?:\\s+#)*$/g, '').trim();\n\n  const shopFooter = [\n    '──────────────',\n    '🏪 11 SPORT – Pickleball Shop',\n    '📍 24 Tố Hữu, Đà Nẵng',\n    '📞 076 576 3456',\n    '⏰ 08:30 – 21:00',\n  ].join('\\n');\n\n  return `${body}\\n\\n${shopFooter}`;\n}\n\nconst score = Number(ai.score || 0);\nconst keyFacts = Array.isArray(ai.key_facts)\n  ? ai.key_facts.map(f => String(f).trim().startsWith('-') ? String(f).trim() : '- ' + String(f).trim()).join('\\n')\n  : String(ai.key_facts || '');\nconst allowImg = String(src.allow_image || 'N').toUpperCase() === 'Y';\nconst imgUrl = allowImg ? String(src.image_url || '') : '';\nconst imgStatus = (allowImg && imgUrl) ? 'Press_OK' : 'Unchecked';\nconst priority = score >= 9 ? 1 : (score >= 7 ? 2 : 3);\nlet firstComment = String(ai.first_comment || '').trim();\nif (src.source_url && !firstComment.includes(src.source_url)) {\n  firstComment = `Xem bài viết gốc tại / Read full article: ${src.source_url}`;\n}\n\nreturn [{\n  json: {\n    source_url: src.source_url || '',\n    source_name: src.source_name || '',\n    category: ai.category || 'Kiến thức / Kỹ thuật',\n    raw_title: src.raw_title || '',\n    raw_excerpt: src.raw_excerpt || '',\n    created_at: new Date().toISOString(),\n    score,\n    score_reason: ai.score_reason || '',\n    key_facts: keyFacts,\n    ai_caption: formatCaption(ai.caption),\n    first_comment: firstComment,\n    image_url: imgUrl,\n    image_status: imgStatus,\n    image_credit: '',\n    is_affiliate: 'No',\n    status: score >= 6 ? 'Pending' : 'Rejected',\n    priority,\n    approved_at: '',\n    expires_at: '',\n    retry_count: 0,\n    error_message: '',\n    _attempt: Number(src._attempt || 1),\n    _remaining_candidates: Array.isArray(src._remaining_candidates) ? src._remaining_candidates : [],\n  }\n}];"
       }
     },
     {
@@ -2392,7 +2392,7 @@
         2900
       ],
       "parameters": {
-        "jsCode": "const allowedChatId = String($env.ZALO_CHAT_ID || '').trim();\nconst resp = $input.first().json || {};\nif (!resp.ok || !resp.result) return [];\nconst items = Array.isArray(resp.result) ? resp.result : [resp.result];\nconst cmds = [];\nfor (const it of items) {\n  const msg = it.message || it;\n  const chatId = String(msg.chat?.id || msg.from?.id || '').trim();\n  if (!chatId || (allowedChatId && chatId !== allowedChatId)) continue;\n  if (msg.from?.is_bot) continue;\n  const rawText = String(msg.text || '').trim().normalize('NFC');\n  if (!rawText) continue;\n  const low = rawText.toLowerCase();\n  const douyinMatch = rawText.match(/https?:\\/\\/(?:v\\.douyin\\.com|www\\.douyin\\.com|www\\.iesdouyin\\.com)\\/\\S+/i);\n  if (douyinMatch) {\n    cmds.push({ json: { chatId, rawText, platform: 'douyin_url', action: 'ingest_douyin', index: 1, douyin_url: douyinMatch[0].replace(/[.,!?;:\"'）)】」]+$/, '') } });\n    continue;\n  }\n  const isTikTok = /^(?:tt|tiktok)\\b/i.test(low) || /\\b(?:tt|tiktok)\\s+(?:list|ds|duy[eệ]t|duyet|ok|b[oỏ]|bo|lo[aạ]i|h[uủ]y)/i.test(low);\n  const cmdBody = isTikTok ? low.replace(/^(?:tt|tiktok)\\s*/i, '').trim() : low;\n  let action = 'help';\n  let index = 1;\n  const numMatch = cmdBody.match(/(\\d+)/);\n  if (numMatch) index = Math.max(1, parseInt(numMatch[1], 10));\n  const listRe = /(?:^|[\\s,.;:!?])(list|ds|danh\\s*s[aá]ch|pending|xem)(?=$|[\\s,.;:!?])/i;\n  const approveRe = /(?:^|[\\s,.;:!?])(duy[eệ]t|duyet|ok+e*|okay|okie|đ[uư][oợ]c|duoc|đc|dc|đ[oồ]ng\\s*[yý]|dong\\s*y|ch[oố]t|chot|đ[aă]ng|dang|l[eê]n|yes|approve)(?=$|[\\s,.;:!?])/i;\n  const rejectRe = /(?:^|[\\s,.;:!?])(b[oỏ]|bo|lo[aạ]i|loai|kh[oô]ng|khong|ko|k|h[uủ]y|huy|skip|next|reject|no)(?=$|[\\s,.;:!?])/i;\n  if (listRe.test(cmdBody)) { action = 'list'; } else if (approveRe.test(cmdBody)) { action = 'approve'; } else if (rejectRe.test(cmdBody)) { action = 'reject'; }\n  cmds.push({ json: { chatId, rawText, platform: isTikTok ? 'tiktok' : 'facebook', action, index } });\n}\nreturn cmds;"
+        "jsCode": "const allowedChatId = String($env.ZALO_CHAT_ID || '').trim();\nconst resp = $input.first().json || {};\nif (!resp.ok || !resp.result) return [];\nconst items = Array.isArray(resp.result) ? resp.result : [resp.result];\nconst cmds = [];\nfor (const it of items) {\n  const msg = it.message || it;\n  const chatId = String(msg.chat?.id || msg.from?.id || '').trim();\n  if (!chatId || (allowedChatId && chatId !== allowedChatId)) continue;\n  if (msg.from?.is_bot) continue;\n  const rawText = String(msg.text || '').trim().normalize('NFC');\n  const ph = msg.photo_url || (msg.photo && msg.photo.url) || (Array.isArray(msg.photo) ? ((msg.photo[msg.photo.length - 1] || {}).url || (msg.photo[msg.photo.length - 1] || {}).photo_url || '') : (typeof msg.photo === 'string' ? msg.photo : '')) || msg.image_url || (msg.attachment && msg.attachment.payload && msg.attachment.payload.url) || ((msg.attachments || [])[0] && ((msg.attachments[0].payload && msg.attachments[0].payload.url) || msg.attachments[0].url)) || '';\n  const mtype = String(msg.message_type || it.event_name || '').toUpperCase();\n  if (ph || /PHOTO|IMAGE/.test(mtype)) {\n    const cap = String(msg.caption || msg.text || '').trim();\n    const capNum = cap.match(/(\\d+)/);\n    cmds.push({ json: { chatId, rawText: cap, platform: 'image_photo', action: 'image_photo', index: capNum ? Math.max(1, parseInt(capNum[1], 10)) : 1, photo_url: String(ph), msg_keys: Object.keys(msg).join(',') } });\n    continue;\n  }\n  if (!rawText) continue;\n  const low = rawText.toLowerCase();\n  const searchMatch = rawText.match(/^\\s*t[iì]m\\s*b[aà]i\\s*:\\s*([\\s\\S]+)$/i);\n  if (searchMatch && searchMatch[1].trim()) {\n    cmds.push({ json: { chatId, rawText, platform: 'search_article', action: 'search_article', index: 1, query: searchMatch[1].trim().slice(0, 200) } });\n    continue;\n  }\n  const genMatch = rawText.match(/^\\s*(?:t[uự]\\s*)?t[aạ]o\\s*[aả]nh\\b(?:[^\\d]*(\\d+))?/i);\n  if (genMatch) {\n    cmds.push({ json: { chatId, rawText, platform: 'image_gen', action: 'image_gen', index: genMatch[1] ? Math.max(1, parseInt(genMatch[1], 10)) : 1 } });\n    continue;\n  }\n  const douyinMatch = rawText.match(/https?:\\/\\/(?:v\\.douyin\\.com|www\\.douyin\\.com|www\\.iesdouyin\\.com)\\/\\S+/i);\n  if (douyinMatch) {\n    cmds.push({ json: { chatId, rawText, platform: 'douyin_url', action: 'ingest_douyin', index: 1, douyin_url: douyinMatch[0].replace(/[.,!?;:\"'）)】」]+$/, '') } });\n    continue;\n  }\n  const isTikTok = /^(?:tt|tiktok)\\b/i.test(low) || /\\b(?:tt|tiktok)\\s+(?:list|ds|duy[eệ]t|duyet|ok|b[oỏ]|bo|lo[aạ]i|h[uủ]y)/i.test(low);\n  const cmdBody = isTikTok ? low.replace(/^(?:tt|tiktok)\\s*/i, '').trim() : low;\n  let action = 'help';\n  let index = 1;\n  const numMatch = cmdBody.match(/(\\d+)/);\n  if (numMatch) index = Math.max(1, parseInt(numMatch[1], 10));\n  const listRe = /(?:^|[\\s,.;:!?])(list|ds|danh\\s*s[aá]ch|pending|xem)(?=$|[\\s,.;:!?])/i;\n  const approveRe = /(?:^|[\\s,.;:!?])(duy[eệ]t|duyet|ok+e*|okay|okie|đ[uư][oợ]c|duoc|đc|dc|đ[oồ]ng\\s*[yý]|dong\\s*y|ch[oố]t|chot|đ[aă]ng|dang|l[eê]n|yes|approve)(?=$|[\\s,.;:!?])/i;\n  const rejectRe = /(?:^|[\\s,.;:!?])(b[oỏ]|bo|lo[aạ]i|loai|kh[oô]ng|khong|ko|k|h[uủ]y|huy|skip|next|reject|no)(?=$|[\\s,.;:!?])/i;\n  if (listRe.test(cmdBody)) { action = 'list'; } else if (approveRe.test(cmdBody)) { action = 'approve'; } else if (rejectRe.test(cmdBody)) { action = 'reject'; }\n  cmds.push({ json: { chatId, rawText, platform: isTikTok ? 'tiktok' : 'facebook', action, index } });\n}\nreturn cmds;"
       }
     },
     {
@@ -2879,7 +2879,7 @@
         2900
       ],
       "parameters": {
-        "jsCode": "const cmd = $('FB4 · Parse Zalo Command').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r && r.source_url);\nconst pending = rows.filter(r => String(r.status || '').trim() === 'Pending').sort((a, b) => { const ca = Date.parse(a.created_at || 0) || 0; const cb = Date.parse(b.created_at || 0) || 0; if (cb !== ca) return cb - ca; return Number(b.score || 0) - Number(a.score || 0); });\nif (cmd.action === 'help') { return [{ json: { _route: 'reply_only', replyText: '🤖 Lệnh hỗ trợ:\\n• Facebook: \"list\", \"duyệt [số]\", \"bỏ [số]\"\\n• TikTok: \"tt list\", \"tt duyệt [số]\", \"tt bỏ [số]\"\\n• Hoặc gửi thẳng link Douyin (`v.douyin.com/...`) để AI dịch & lồng tiếng!' } }]; }\nif (pending.length === 0) { return [{ json: { _route: 'reply_only', replyText: 'ℹ️ Hiện không còn bài Pending nào trong kho Content_Queue.' } }]; }\nif (cmd.action === 'list') {\n  const lines = pending.slice(0, 8).map((r, i) => { const img = r.image_url ? '🖼' : '📝'; return `${i + 1}. [${r.score || '?'}đ] ${img} ${String(r.raw_title || '').slice(0, 65)}`; });\n  return [{ json: { _route: 'reply_only', replyText: `📋 DANH SÁCH PENDING (${pending.length} bài):\\n` + lines.join('\\n') + '\\n\\n👉 Nhắn \"duyệt <số>\" hoặc \"bỏ <số>\"' } }];\n}\nconst idx = cmd.index - 1;\nconst target = pending[idx];\nif (!target) { return [{ json: { _route: 'reply_only', replyText: `⚠️ Không tìm thấy bài số ${cmd.index} (hiện có ${pending.length} bài Pending). Gõ \"list\" để xem lại.` } }]; }\nconst nowIso = new Date().toISOString();\nconst expIso = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();\nreturn [{ json: { _route: cmd.action, source_url: target.source_url, raw_title: target.raw_title, score: target.score, approved_at: nowIso, expires_at: expIso } }];"
+        "jsCode": "const cmd = $('FB4 · Parse Zalo Command').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r && r.source_url);\nconst pending = rows.filter(r => String(r.status || '').trim() === 'Pending').sort((a, b) => { const ca = Date.parse(a.created_at || 0) || 0; const cb = Date.parse(b.created_at || 0) || 0; if (cb !== ca) return cb - ca; return Number(b.score || 0) - Number(a.score || 0); });\nif (cmd.action === 'help') { return [{ json: { _route: 'reply_only', replyText: '🤖 Lệnh hỗ trợ:\\n• Facebook: \"list\", \"duyệt [số]\", \"bỏ [số]\"\\n• TikTok: \"tt list\", \"tt duyệt [số]\", \"tt bỏ [số]\"\\n• Tìm bài: \\\"tìm bài: <chủ đề>\\\" (thêm \\\"tạo ảnh\\\" ở cuối để bot tự tạo ảnh AI)\\n• Ảnh: gửi ảnh cho bot (gắn vào bài Pending mới nhất, ghi \\\"bài 2\\\" để chọn bài khác) hoặc \\\"tạo ảnh [số]\\\"\\n• Hoặc gửi thẳng link Douyin (`v.douyin.com/...`) để AI dịch & lồng tiếng!' } }]; }\nif (pending.length === 0) { return [{ json: { _route: 'reply_only', replyText: 'ℹ️ Hiện không còn bài Pending nào trong kho Content_Queue.' } }]; }\nif (cmd.action === 'list') {\n  const lines = pending.slice(0, 8).map((r, i) => { const img = r.image_url ? '🖼' : '📝'; return `${i + 1}. [${r.score || '?'}đ] ${img} ${String(r.raw_title || '').slice(0, 65)}`; });\n  return [{ json: { _route: 'reply_only', replyText: `📋 DANH SÁCH PENDING (${pending.length} bài):\\n` + lines.join('\\n') + '\\n\\n👉 Nhắn \"duyệt <số>\" hoặc \"bỏ <số>\"' } }];\n}\nconst idx = cmd.index - 1;\nconst target = pending[idx];\nif (!target) { return [{ json: { _route: 'reply_only', replyText: `⚠️ Không tìm thấy bài số ${cmd.index} (hiện có ${pending.length} bài Pending). Gõ \"list\" để xem lại.` } }]; }\nconst nowIso = new Date().toISOString();\nconst expIso = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();\nreturn [{ json: { _route: cmd.action, source_url: target.source_url, raw_title: target.raw_title, score: target.score, approved_at: nowIso, expires_at: expIso } }];"
       }
     },
     {
@@ -3160,6 +3160,260 @@
       "position": [
         1680,
         3140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ($json.replyText).slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "f0a4ad33-d905-5870-963b-77d3ff397d7c",
+      "name": "FB4 · Is Search Article?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        2720
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1d76b0e4-2c30-59db-a10d-04a74698a909",
+              "leftValue": "={{ $json.platform }}",
+              "rightValue": "search_article",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d4fc463a-57d5-5090-88ad-d42a8d4b29d7",
+      "name": "FB4 · Trigger FB5 Search Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        900,
+        2460
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/fb-search-article",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: $json.query }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "ada3462b-ea0b-5bd7-85b7-2fa0fe9640ff",
+      "name": "FB4 · Reply Zalo Search Queued",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        1160,
+        2460
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('🔎 Đã nhận yêu cầu tìm bài: \"' + $('FB4 · Parse Zalo Command').item.json.query + '\"\\nĐang tìm, lọc trùng và viết caption song ngữ. Xong sẽ gửi thẻ duyệt về đây (khoảng 1–3 phút).').slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "23f316ed-d5f6-59ff-b64b-08ca9087885b",
+      "name": "FB4 · Is Image Cmd?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        3240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "23cfe1fb-e039-59cd-9069-e8972d3d86ff",
+              "leftValue": "={{ $json.platform }}",
+              "rightValue": "^image_",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "04bf4607-db53-5056-bb41-ee15cb65b740",
+      "name": "FB4 · Read Pending Rows (Image)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "alwaysOutputData": true,
+      "position": [
+        900,
+        3240
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "d89bc61f-3769-5098-9310-75a391ae520f",
+      "name": "FB4 · Resolve Image Target",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        3240
+      ],
+      "parameters": {
+        "jsCode": "const cmd = $('FB4 · Parse Zalo Command').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r && r.source_url);\nconst pending = rows.filter(r => String(r.status || '').trim() === 'Pending').sort((a, b) => { const ca = Date.parse(a.created_at || 0) || 0; const cb = Date.parse(b.created_at || 0) || 0; if (cb !== ca) return cb - ca; return Number(b.score || 0) - Number(a.score || 0); });\nif (cmd.action === 'image_photo' && !cmd.photo_url) {\n  return [{ json: { _route: 'reply_only', replyText: '⚠️ Bot nhận được ảnh nhưng không đọc được link ảnh (trường dữ liệu: ' + (cmd.msg_keys || '?') + '). Bạn báo lại để mình chỉnh.' } }];\n}\nif (pending.length === 0) return [{ json: { _route: 'reply_only', replyText: 'ℹ️ Chưa có bài Pending nào để gắn ảnh. Hãy gõ \"tìm bài: ...\" trước.' } }];\nconst target = pending[cmd.index - 1];\nif (!target) return [{ json: { _route: 'reply_only', replyText: `⚠️ Không tìm thấy bài số ${cmd.index} (hiện có ${pending.length} bài Pending). Gõ \"list\" để xem lại.` } }];\nreturn [{ json: { _route: 'image', mode: cmd.action === 'image_photo' ? 'attach' : 'generate', source_url: target.source_url, title: target.raw_title, key_facts: target.key_facts || '', photo_url: cmd.photo_url || '', index: cmd.index, msg_keys: cmd.msg_keys || '' } }];"
+      },
+      "notes": "Why Code: chọn bài Pending theo số thứ tự (cùng thứ tự với lệnh list).",
+      "notesInFlow": false
+    },
+    {
+      "id": "f4bf2b83-274f-595a-9d14-b145584b79e3",
+      "name": "FB4 · Image Target Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        3240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8133e021-5bbc-5522-8d55-9f48abf6e80e",
+              "leftValue": "={{ $json._route }}",
+              "rightValue": "image",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "985df70a-7898-59d1-9eb7-3b9e7a3923f3",
+      "name": "FB4 · Trigger FB5 Image Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        1560,
+        3160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/fb-image-action",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ mode: $json.mode, source_url: $json.source_url, title: $json.title, key_facts: $json.key_facts, photo_url: $json.photo_url, index: $json.index, msg_keys: $json.msg_keys }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "1a45f62d-e40b-5936-a1b3-2646a56cb816",
+      "name": "FB4 · Reply Zalo Image Queued",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        1800,
+        3160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: (($('FB4 · Resolve Image Target').item.json.mode === 'generate' ? '🎨 Đang tạo ảnh AI cho bài #' : '📥 Đang lưu ảnh bạn gửi cho bài #') + $('FB4 · Resolve Image Target').item.json.index + ': ' + String($('FB4 · Resolve Image Target').item.json.title || '').slice(0, 90) + '\\nXong sẽ báo lại để bạn duyệt.').slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "3e328eb9-def3-55e9-9fd7-08154285cb6d",
+      "name": "FB4 · Reply Zalo Image Info",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        1560,
+        3340
       ],
       "parameters": {
         "method": "POST",
@@ -3869,7 +4123,7 @@
       "main": [
         [
           {
-            "node": "FB4 · Is Douyin Link?",
+            "node": "FB4 · Is Search Article?",
             "type": "main",
             "index": 0
           }
@@ -4077,6 +4331,104 @@
         [
           {
             "node": "FB4 · Reply Zalo Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB4 · Is Search Article?": {
+      "main": [
+        [
+          {
+            "node": "FB4 · Trigger FB5 Search Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "FB4 · Is Image Cmd?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB4 · Trigger FB5 Search Webhook": {
+      "main": [
+        [
+          {
+            "node": "FB4 · Reply Zalo Search Queued",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB4 · Is Image Cmd?": {
+      "main": [
+        [
+          {
+            "node": "FB4 · Read Pending Rows (Image)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "FB4 · Is Douyin Link?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB4 · Read Pending Rows (Image)": {
+      "main": [
+        [
+          {
+            "node": "FB4 · Resolve Image Target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB4 · Resolve Image Target": {
+      "main": [
+        [
+          {
+            "node": "FB4 · Image Target Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB4 · Image Target Found?": {
+      "main": [
+        [
+          {
+            "node": "FB4 · Trigger FB5 Image Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "FB4 · Reply Zalo Image Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB4 · Trigger FB5 Image Webhook": {
+      "main": [
+        [
+          {
+            "node": "FB4 · Reply Zalo Image Queued",
             "type": "main",
             "index": 0
           }

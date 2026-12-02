@@ -37,6 +37,10 @@ services:
     image: docker.n8n.io/n8nio/n8n:latest
     container_name: n8n
     restart: unless-stopped
+    # DNS của Docker Desktop thỉnh thoảng chỉ trả AAAA (IPv6) → "connect ENETUNREACH". Dùng DNS công cộng cho ổn định.
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
     depends_on:
       ollama:
         condition: service_healthy
@@ -46,6 +50,7 @@ services:
       - GENERIC_TIMEZONE=${GENERIC_TIMEZONE:-Asia/Ho_Chi_Minh}
       - TZ=${TZ:-Asia/Ho_Chi_Minh}
       - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
+      - NODE_OPTIONS=--dns-result-order=ipv4first
       - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
       - N8N_RESTRICT_FILE_ACCESS_TO=/data/media_tmp;/home/node/.n8n-files
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://ollama:11434}
@@ -143,9 +148,33 @@ services:
       - ./media_tmp:/data/media_tmp
       - whisper_cache:/root/.cache/huggingface
 
+  # Tạo ảnh AI cục bộ (miễn phí): SDXL-Lightning trên GPU. n8n gọi http://image-worker:8000/generate
+  image-worker:
+    build:
+      context: ./image-worker
+    container_name: image-worker
+    restart: unless-stopped
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    environment:
+      - OLLAMA_HOST_URL=${OLLAMA_BASE_URL:-http://ollama:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen3:14b}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    volumes:
+      - image_hf_cache:/root/.cache/huggingface
+
 volumes:
   n8n_data:
     name: n8n_data
+  image_hf_cache:
+    name: image_hf_cache
   ollama_data:
     name: ollama_data
   whisper_cache:

@@ -74,7 +74,7 @@
         280
       ],
       "parameters": {
-        "jsCode": "const allowedChatId = String($env.ZALO_CHAT_ID || '').trim();\nconst resp = $input.first().json || {};\nif (!resp.ok || !resp.result) return [];\nconst items = Array.isArray(resp.result) ? resp.result : [resp.result];\nconst cmds = [];\nfor (const it of items) {\n  const msg = it.message || it;\n  const chatId = String(msg.chat?.id || msg.from?.id || '').trim();\n  if (!chatId || (allowedChatId && chatId !== allowedChatId)) continue;\n  if (msg.from?.is_bot) continue;\n  const rawText = String(msg.text || '').trim().normalize('NFC');\n  if (!rawText) continue;\n  const low = rawText.toLowerCase();\n  const douyinMatch = rawText.match(/https?:\\/\\/(?:v\\.douyin\\.com|www\\.douyin\\.com|www\\.iesdouyin\\.com)\\/\\S+/i);\n  if (douyinMatch) {\n    cmds.push({ json: { chatId, rawText, platform: 'douyin_url', action: 'ingest_douyin', index: 1, douyin_url: douyinMatch[0].replace(/[.,!?;:\"'）)】」]+$/, '') } });\n    continue;\n  }\n  const isTikTok = /^(?:tt|tiktok)\\b/i.test(low) || /\\b(?:tt|tiktok)\\s+(?:list|ds|duy[eệ]t|duyet|ok|b[oỏ]|bo|lo[aạ]i|h[uủ]y)/i.test(low);\n  const cmdBody = isTikTok ? low.replace(/^(?:tt|tiktok)\\s*/i, '').trim() : low;\n  let action = 'help';\n  let index = 1;\n  const numMatch = cmdBody.match(/(\\d+)/);\n  if (numMatch) index = Math.max(1, parseInt(numMatch[1], 10));\n  const listRe = /(?:^|[\\s,.;:!?])(list|ds|danh\\s*s[aá]ch|pending|xem)(?=$|[\\s,.;:!?])/i;\n  const approveRe = /(?:^|[\\s,.;:!?])(duy[eệ]t|duyet|ok+e*|okay|okie|đ[uư][oợ]c|duoc|đc|dc|đ[oồ]ng\\s*[yý]|dong\\s*y|ch[oố]t|chot|đ[aă]ng|dang|l[eê]n|yes|approve)(?=$|[\\s,.;:!?])/i;\n  const rejectRe = /(?:^|[\\s,.;:!?])(b[oỏ]|bo|lo[aạ]i|loai|kh[oô]ng|khong|ko|k|h[uủ]y|huy|skip|next|reject|no)(?=$|[\\s,.;:!?])/i;\n  if (listRe.test(cmdBody)) { action = 'list'; } else if (approveRe.test(cmdBody)) { action = 'approve'; } else if (rejectRe.test(cmdBody)) { action = 'reject'; }\n  cmds.push({ json: { chatId, rawText, platform: isTikTok ? 'tiktok' : 'facebook', action, index } });\n}\nreturn cmds;"
+        "jsCode": "const allowedChatId = String($env.ZALO_CHAT_ID || '').trim();\nconst resp = $input.first().json || {};\nif (!resp.ok || !resp.result) return [];\nconst items = Array.isArray(resp.result) ? resp.result : [resp.result];\nconst cmds = [];\nfor (const it of items) {\n  const msg = it.message || it;\n  const chatId = String(msg.chat?.id || msg.from?.id || '').trim();\n  if (!chatId || (allowedChatId && chatId !== allowedChatId)) continue;\n  if (msg.from?.is_bot) continue;\n  const rawText = String(msg.text || '').trim().normalize('NFC');\n  const ph = msg.photo_url || (msg.photo && msg.photo.url) || (Array.isArray(msg.photo) ? ((msg.photo[msg.photo.length - 1] || {}).url || (msg.photo[msg.photo.length - 1] || {}).photo_url || '') : (typeof msg.photo === 'string' ? msg.photo : '')) || msg.image_url || (msg.attachment && msg.attachment.payload && msg.attachment.payload.url) || ((msg.attachments || [])[0] && ((msg.attachments[0].payload && msg.attachments[0].payload.url) || msg.attachments[0].url)) || '';\n  const mtype = String(msg.message_type || it.event_name || '').toUpperCase();\n  if (ph || /PHOTO|IMAGE/.test(mtype)) {\n    const cap = String(msg.caption || msg.text || '').trim();\n    const capNum = cap.match(/(\\d+)/);\n    cmds.push({ json: { chatId, rawText: cap, platform: 'image_photo', action: 'image_photo', index: capNum ? Math.max(1, parseInt(capNum[1], 10)) : 1, photo_url: String(ph), msg_keys: Object.keys(msg).join(',') } });\n    continue;\n  }\n  if (!rawText) continue;\n  const low = rawText.toLowerCase();\n  const searchMatch = rawText.match(/^\\s*t[iì]m\\s*b[aà]i\\s*:\\s*([\\s\\S]+)$/i);\n  if (searchMatch && searchMatch[1].trim()) {\n    cmds.push({ json: { chatId, rawText, platform: 'search_article', action: 'search_article', index: 1, query: searchMatch[1].trim().slice(0, 200) } });\n    continue;\n  }\n  const genMatch = rawText.match(/^\\s*(?:t[uự]\\s*)?t[aạ]o\\s*[aả]nh\\b(?:[^\\d]*(\\d+))?/i);\n  if (genMatch) {\n    cmds.push({ json: { chatId, rawText, platform: 'image_gen', action: 'image_gen', index: genMatch[1] ? Math.max(1, parseInt(genMatch[1], 10)) : 1 } });\n    continue;\n  }\n  const douyinMatch = rawText.match(/https?:\\/\\/(?:v\\.douyin\\.com|www\\.douyin\\.com|www\\.iesdouyin\\.com)\\/\\S+/i);\n  if (douyinMatch) {\n    cmds.push({ json: { chatId, rawText, platform: 'douyin_url', action: 'ingest_douyin', index: 1, douyin_url: douyinMatch[0].replace(/[.,!?;:\"'）)】」]+$/, '') } });\n    continue;\n  }\n  const isTikTok = /^(?:tt|tiktok)\\b/i.test(low) || /\\b(?:tt|tiktok)\\s+(?:list|ds|duy[eệ]t|duyet|ok|b[oỏ]|bo|lo[aạ]i|h[uủ]y)/i.test(low);\n  const cmdBody = isTikTok ? low.replace(/^(?:tt|tiktok)\\s*/i, '').trim() : low;\n  let action = 'help';\n  let index = 1;\n  const numMatch = cmdBody.match(/(\\d+)/);\n  if (numMatch) index = Math.max(1, parseInt(numMatch[1], 10));\n  const listRe = /(?:^|[\\s,.;:!?])(list|ds|danh\\s*s[aá]ch|pending|xem)(?=$|[\\s,.;:!?])/i;\n  const approveRe = /(?:^|[\\s,.;:!?])(duy[eệ]t|duyet|ok+e*|okay|okie|đ[uư][oợ]c|duoc|đc|dc|đ[oồ]ng\\s*[yý]|dong\\s*y|ch[oố]t|chot|đ[aă]ng|dang|l[eê]n|yes|approve)(?=$|[\\s,.;:!?])/i;\n  const rejectRe = /(?:^|[\\s,.;:!?])(b[oỏ]|bo|lo[aạ]i|loai|kh[oô]ng|khong|ko|k|h[uủ]y|huy|skip|next|reject|no)(?=$|[\\s,.;:!?])/i;\n  if (listRe.test(cmdBody)) { action = 'list'; } else if (approveRe.test(cmdBody)) { action = 'approve'; } else if (rejectRe.test(cmdBody)) { action = 'reject'; }\n  cmds.push({ json: { chatId, rawText, platform: isTikTok ? 'tiktok' : 'facebook', action, index } });\n}\nreturn cmds;"
       }
     },
     {
@@ -561,7 +561,7 @@
         280
       ],
       "parameters": {
-        "jsCode": "const cmd = $('Parse Zalo Command').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r && r.source_url);\nconst pending = rows.filter(r => String(r.status || '').trim() === 'Pending').sort((a, b) => { const ca = Date.parse(a.created_at || 0) || 0; const cb = Date.parse(b.created_at || 0) || 0; if (cb !== ca) return cb - ca; return Number(b.score || 0) - Number(a.score || 0); });\nif (cmd.action === 'help') { return [{ json: { _route: 'reply_only', replyText: '🤖 Lệnh hỗ trợ:\\n• Facebook: \"list\", \"duyệt [số]\", \"bỏ [số]\"\\n• TikTok: \"tt list\", \"tt duyệt [số]\", \"tt bỏ [số]\"\\n• Hoặc gửi thẳng link Douyin (`v.douyin.com/...`) để AI dịch & lồng tiếng!' } }]; }\nif (pending.length === 0) { return [{ json: { _route: 'reply_only', replyText: 'ℹ️ Hiện không còn bài Pending nào trong kho Content_Queue.' } }]; }\nif (cmd.action === 'list') {\n  const lines = pending.slice(0, 8).map((r, i) => { const img = r.image_url ? '🖼' : '📝'; return `${i + 1}. [${r.score || '?'}đ] ${img} ${String(r.raw_title || '').slice(0, 65)}`; });\n  return [{ json: { _route: 'reply_only', replyText: `📋 DANH SÁCH PENDING (${pending.length} bài):\\n` + lines.join('\\n') + '\\n\\n👉 Nhắn \"duyệt <số>\" hoặc \"bỏ <số>\"' } }];\n}\nconst idx = cmd.index - 1;\nconst target = pending[idx];\nif (!target) { return [{ json: { _route: 'reply_only', replyText: `⚠️ Không tìm thấy bài số ${cmd.index} (hiện có ${pending.length} bài Pending). Gõ \"list\" để xem lại.` } }]; }\nconst nowIso = new Date().toISOString();\nconst expIso = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();\nreturn [{ json: { _route: cmd.action, source_url: target.source_url, raw_title: target.raw_title, score: target.score, approved_at: nowIso, expires_at: expIso } }];"
+        "jsCode": "const cmd = $('Parse Zalo Command').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r && r.source_url);\nconst pending = rows.filter(r => String(r.status || '').trim() === 'Pending').sort((a, b) => { const ca = Date.parse(a.created_at || 0) || 0; const cb = Date.parse(b.created_at || 0) || 0; if (cb !== ca) return cb - ca; return Number(b.score || 0) - Number(a.score || 0); });\nif (cmd.action === 'help') { return [{ json: { _route: 'reply_only', replyText: '🤖 Lệnh hỗ trợ:\\n• Facebook: \"list\", \"duyệt [số]\", \"bỏ [số]\"\\n• TikTok: \"tt list\", \"tt duyệt [số]\", \"tt bỏ [số]\"\\n• Tìm bài: \\\"tìm bài: <chủ đề>\\\" (thêm \\\"tạo ảnh\\\" ở cuối để bot tự tạo ảnh AI)\\n• Ảnh: gửi ảnh cho bot (gắn vào bài Pending mới nhất, ghi \\\"bài 2\\\" để chọn bài khác) hoặc \\\"tạo ảnh [số]\\\"\\n• Hoặc gửi thẳng link Douyin (`v.douyin.com/...`) để AI dịch & lồng tiếng!' } }]; }\nif (pending.length === 0) { return [{ json: { _route: 'reply_only', replyText: 'ℹ️ Hiện không còn bài Pending nào trong kho Content_Queue.' } }]; }\nif (cmd.action === 'list') {\n  const lines = pending.slice(0, 8).map((r, i) => { const img = r.image_url ? '🖼' : '📝'; return `${i + 1}. [${r.score || '?'}đ] ${img} ${String(r.raw_title || '').slice(0, 65)}`; });\n  return [{ json: { _route: 'reply_only', replyText: `📋 DANH SÁCH PENDING (${pending.length} bài):\\n` + lines.join('\\n') + '\\n\\n👉 Nhắn \"duyệt <số>\" hoặc \"bỏ <số>\"' } }];\n}\nconst idx = cmd.index - 1;\nconst target = pending[idx];\nif (!target) { return [{ json: { _route: 'reply_only', replyText: `⚠️ Không tìm thấy bài số ${cmd.index} (hiện có ${pending.length} bài Pending). Gõ \"list\" để xem lại.` } }]; }\nconst nowIso = new Date().toISOString();\nconst expIso = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();\nreturn [{ json: { _route: cmd.action, source_url: target.source_url, raw_title: target.raw_title, score: target.score, approved_at: nowIso, expires_at: expIso } }];"
       }
     },
     {
@@ -851,6 +851,260 @@
         "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ($json.replyText).slice(0, 1950) }) }}",
         "options": {}
       }
+    },
+    {
+      "id": "bf31cb0d-e226-5c0a-a974-6780d101eb85",
+      "name": "Is Search Article?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1d76b0e4-2c30-59db-a10d-04a74698a909",
+              "leftValue": "={{ $json.platform }}",
+              "rightValue": "search_article",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "37027d0e-75cd-54a5-8928-c99bda8d3b07",
+      "name": "Trigger FB5 Search Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        880,
+        -160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/fb-search-article",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: $json.query }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "ddb7686b-04d3-5889-9e51-f03760a9255e",
+      "name": "Reply Zalo Search Queued",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        1140,
+        -160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('🔎 Đã nhận yêu cầu tìm bài: \"' + $('Parse Zalo Command').item.json.query + '\"\\nĐang tìm, lọc trùng và viết caption song ngữ. Xong sẽ gửi thẻ duyệt về đây (khoảng 1–3 phút).').slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "84097cae-e488-5cdb-95c3-4fa565095aec",
+      "name": "Is Image Cmd?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        620
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "23cfe1fb-e039-59cd-9069-e8972d3d86ff",
+              "leftValue": "={{ $json.platform }}",
+              "rightValue": "^image_",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "54cfe1a0-5aab-539e-abac-27eff3688fc2",
+      "name": "Read Pending Rows (Image)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "alwaysOutputData": true,
+      "position": [
+        880,
+        620
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content_Queue",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "350be1ce-c009-5885-8fe4-47255bc4a3d9",
+      "name": "Resolve Image Target",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        620
+      ],
+      "parameters": {
+        "jsCode": "const cmd = $('Parse Zalo Command').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r && r.source_url);\nconst pending = rows.filter(r => String(r.status || '').trim() === 'Pending').sort((a, b) => { const ca = Date.parse(a.created_at || 0) || 0; const cb = Date.parse(b.created_at || 0) || 0; if (cb !== ca) return cb - ca; return Number(b.score || 0) - Number(a.score || 0); });\nif (cmd.action === 'image_photo' && !cmd.photo_url) {\n  return [{ json: { _route: 'reply_only', replyText: '⚠️ Bot nhận được ảnh nhưng không đọc được link ảnh (trường dữ liệu: ' + (cmd.msg_keys || '?') + '). Bạn báo lại để mình chỉnh.' } }];\n}\nif (pending.length === 0) return [{ json: { _route: 'reply_only', replyText: 'ℹ️ Chưa có bài Pending nào để gắn ảnh. Hãy gõ \"tìm bài: ...\" trước.' } }];\nconst target = pending[cmd.index - 1];\nif (!target) return [{ json: { _route: 'reply_only', replyText: `⚠️ Không tìm thấy bài số ${cmd.index} (hiện có ${pending.length} bài Pending). Gõ \"list\" để xem lại.` } }];\nreturn [{ json: { _route: 'image', mode: cmd.action === 'image_photo' ? 'attach' : 'generate', source_url: target.source_url, title: target.raw_title, key_facts: target.key_facts || '', photo_url: cmd.photo_url || '', index: cmd.index, msg_keys: cmd.msg_keys || '' } }];"
+      },
+      "notes": "Why Code: chọn bài Pending theo số thứ tự (cùng thứ tự với lệnh list).",
+      "notesInFlow": false
+    },
+    {
+      "id": "b2573832-485a-5f4d-b700-44b927977ac5",
+      "name": "Image Target Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        620
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8133e021-5bbc-5522-8d55-9f48abf6e80e",
+              "leftValue": "={{ $json._route }}",
+              "rightValue": "image",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "57070316-e605-5fbb-97e8-073c3915ac07",
+      "name": "Trigger FB5 Image Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        1540,
+        540
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/fb-image-action",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ mode: $json.mode, source_url: $json.source_url, title: $json.title, key_facts: $json.key_facts, photo_url: $json.photo_url, index: $json.index, msg_keys: $json.msg_keys }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "16c7a329-4d1a-5881-8962-5d184ebe0659",
+      "name": "Reply Zalo Image Queued",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        1780,
+        540
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: (($('Resolve Image Target').item.json.mode === 'generate' ? '🎨 Đang tạo ảnh AI cho bài #' : '📥 Đang lưu ảnh bạn gửi cho bài #') + $('Resolve Image Target').item.json.index + ': ' + String($('Resolve Image Target').item.json.title || '').slice(0, 90) + '\\nXong sẽ báo lại để bạn duyệt.').slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "add4997c-67ce-5c41-af09-0aa78494b726",
+      "name": "Reply Zalo Image Info",
+      "disabled": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "position": [
+        1540,
+        720
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ($json.replyText).slice(0, 1950) }) }}",
+        "options": {}
+      }
     }
   ],
   "connections": {
@@ -881,7 +1135,7 @@
       "main": [
         [
           {
-            "node": "Is Douyin Link?",
+            "node": "Is Search Article?",
             "type": "main",
             "index": 0
           }
@@ -1089,6 +1343,104 @@
         [
           {
             "node": "Reply Zalo Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Search Article?": {
+      "main": [
+        [
+          {
+            "node": "Trigger FB5 Search Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Image Cmd?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger FB5 Search Webhook": {
+      "main": [
+        [
+          {
+            "node": "Reply Zalo Search Queued",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Image Cmd?": {
+      "main": [
+        [
+          {
+            "node": "Read Pending Rows (Image)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Douyin Link?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Pending Rows (Image)": {
+      "main": [
+        [
+          {
+            "node": "Resolve Image Target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Image Target": {
+      "main": [
+        [
+          {
+            "node": "Image Target Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image Target Found?": {
+      "main": [
+        [
+          {
+            "node": "Trigger FB5 Image Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Zalo Image Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger FB5 Image Webhook": {
+      "main": [
+        [
+          {
+            "node": "Reply Zalo Image Queued",
             "type": "main",
             "index": 0
           }
