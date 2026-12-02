@@ -1,0 +1,1270 @@
+{
+  "updatedAt": "2026-12-01T08:28:17.000Z",
+  "createdAt": "2026-12-01T07:10:02.385Z",
+  "id": "uInD8Lm0xMRHby3D",
+  "name": "WF_TT2 - Publish to TikTok (Official API v2)",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "tt2-sticky",
+      "name": "Ghi chú WF_TT2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        140,
+        20
+      ],
+      "parameters": {
+        "content": "### WF_TT2 — Đăng video Approved lên TikTok (Official Content Posting API v2)\n1. Tự động đọc & refresh token VN/EN từ `/data/media_tmp/tiktok_tokens.json` (tạo bởi `WF_TT0 - TikTok OAuth2 Helper`).\n2. Biến `.env`: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_PUBLISH_MODE=DIRECT` (hoặc `INBOX`), `TIKTOK_PRIVACY_LEVEL=SELF_ONLY` (đổi sang `PUBLIC_TO_EVERYONE` sau khi App được TikTok Audit).",
+        "height": 150,
+        "width": 980,
+        "color": 6
+      }
+    },
+    {
+      "id": "tt2-sched",
+      "name": "Schedule Every 30m",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        160,
+        260
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/30 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tt2-read",
+      "name": "Read TikTok_Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        380,
+        260
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "49602180",
+          "mode": "id"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "tt2-select",
+      "name": "Select Top 1 Approved Video",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        260
+      ],
+      "parameters": {
+        "jsCode": "const now = Date.now();\nconst rows = $input.all().map(i => i.json).filter(r => r && r.douyin_id);\nconst approved = rows\n  .filter(r => String(r.status || '').trim() === 'Approved')\n  .filter(r => !r.expires_at || Date.parse(r.expires_at) > now)\n  .sort((a, b) => {\n    const sa = Number(a.score || 0);\n    const sb = Number(b.score || 0);\n    if (sb !== sa) return sb - sa;\n    return (Date.parse(a.approved_at || 0) || 0) - (Date.parse(b.approved_at || 0) || 0);\n  });\n\nif (approved.length === 0) return [];\nreturn [{ json: approved[0] }];"
+      }
+    },
+    {
+      "id": "tt2-has",
+      "name": "Has Approved Video?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        820,
+        260
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-tt2-has",
+              "leftValue": "={{ $json.douyin_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "tt2-lock",
+      "name": "Lock Row (Status = Posting)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1040,
+        200
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "49602180",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "douyin_id": "={{ $json.douyin_id }}",
+            "status": "Posting"
+          },
+          "schema": [
+            {
+              "id": "douyin_id",
+              "displayName": "douyin_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "douyin_id"
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "tt2-read-tok",
+      "name": "Read TikTok Tokens",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        1260,
+        200
+      ],
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/data/media_tmp/tiktok_tokens.json",
+        "options": {}
+      }
+    },
+    {
+      "id": "tt2-parse-tok",
+      "name": "Parse Stored Tokens",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        200
+      ],
+      "parameters": {
+        "jsCode": "if (!$input.first().binary?.data) {\n  throw new Error('Chưa có /data/media_tmp/tiktok_tokens.json. Hãy mở WF_TT0 đăng nhập cả 2 kênh VN và EN trước.');\n}\nconst buf = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst store = JSON.parse(buf.toString('utf8'));\nif (!store?.vn?.refresh_token || !store?.en?.refresh_token) {\n  throw new Error('Thiếu refresh_token cho kênh VN hoặc EN trong tiktok_tokens.json. Hãy chạy lại WF_TT0 cho cả ?channel=vn và ?channel=en.');\n}\nreturn [{\n  json: {\n    store,\n    vn_refresh_token: store.vn.refresh_token,\n    en_refresh_token: store.en.refresh_token,\n  }\n}];"
+      }
+    },
+    {
+      "id": "tt2-refresh-vn",
+      "name": "Refresh VN Token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1700,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: Refresh TikTok VN access_token using client_key (TikTok OAuth2 non-standard field).",
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/oauth/token/",
+        "authentication": "none",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "client_key",
+              "value": "={{ $env.TIKTOK_CLIENT_KEY }}"
+            },
+            {
+              "name": "client_secret",
+              "value": "={{ $env.TIKTOK_CLIENT_SECRET }}"
+            },
+            {
+              "name": "grant_type",
+              "value": "refresh_token"
+            },
+            {
+              "name": "refresh_token",
+              "value": "={{ $('Parse Stored Tokens').first().json.vn_refresh_token }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "tt2-refresh-en",
+      "name": "Refresh EN Token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1920,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: Refresh TikTok EN access_token using client_key (TikTok OAuth2 non-standard field).",
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/oauth/token/",
+        "authentication": "none",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "client_key",
+              "value": "={{ $env.TIKTOK_CLIENT_KEY }}"
+            },
+            {
+              "name": "client_secret",
+              "value": "={{ $env.TIKTOK_CLIENT_SECRET }}"
+            },
+            {
+              "name": "grant_type",
+              "value": "refresh_token"
+            },
+            {
+              "name": "refresh_token",
+              "value": "={{ $('Parse Stored Tokens').first().json.en_refresh_token }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "tt2-build-tok",
+      "name": "Build Refreshed Token File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2140,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const prev = $('Parse Stored Tokens').first().json.store || {};\nconst vnTok = $('Refresh VN Token').first().json || {};\nconst enTok = $('Refresh EN Token').first().json || {};\n\nif (!vnTok.access_token) {\n  throw new Error('Refresh TikTok VN token thất bại: ' + JSON.stringify(vnTok));\n}\nif (!enTok.access_token) {\n  throw new Error('Refresh TikTok EN token thất bại: ' + JSON.stringify(enTok));\n}\n\nconst now = Date.now();\nconst nextStore = {\n  vn: {\n    ...(prev.vn || {}),\n    channel: 'vn',\n    open_id: vnTok.open_id || prev.vn?.open_id || '',\n    access_token: vnTok.access_token,\n    refresh_token: vnTok.refresh_token || prev.vn?.refresh_token || '',\n    expires_at: new Date(now + Number(vnTok.expires_in || 86400) * 1000).toISOString(),\n    refresh_expires_at: new Date(now + Number(vnTok.refresh_expires_in || 31536000) * 1000).toISOString(),\n    scope: vnTok.scope || prev.vn?.scope || '',\n    updated_at: new Date(now).toISOString(),\n  },\n  en: {\n    ...(prev.en || {}),\n    channel: 'en',\n    open_id: enTok.open_id || prev.en?.open_id || '',\n    access_token: enTok.access_token,\n    refresh_token: enTok.refresh_token || prev.en?.refresh_token || '',\n    expires_at: new Date(now + Number(enTok.expires_in || 86400) * 1000).toISOString(),\n    refresh_expires_at: new Date(now + Number(enTok.refresh_expires_in || 31536000) * 1000).toISOString(),\n    scope: enTok.scope || prev.en?.scope || '',\n    updated_at: new Date(now).toISOString(),\n  },\n};\n\nconst bin = await this.helpers.prepareBinaryData(\n  Buffer.from(JSON.stringify(nextStore, null, 2), 'utf8'),\n  'tiktok_tokens.json',\n  'application/json'\n);\n\nreturn [{\n  json: {\n    vn_access_token: nextStore.vn.access_token,\n    en_access_token: nextStore.en.access_token,\n  },\n  binary: { data: bin },\n}];"
+      }
+    },
+    {
+      "id": "tt2-save-tok",
+      "name": "Save Refreshed Tokens",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        2360,
+        200
+      ],
+      "parameters": {
+        "operation": "write",
+        "fileName": "/data/media_tmp/tiktok_tokens.json",
+        "dataPropertyName": "data",
+        "options": {}
+      }
+    },
+    {
+      "id": "tt2-vn-read",
+      "name": "Read VN Video",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        2580,
+        200
+      ],
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $('Select Top 1 Approved Video').first().json.file_vi }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "tt2-vn-meta",
+      "name": "Prepare VN Upload Meta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2800,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const row = $('Select Top 1 Approved Video').first().json;\nconst buf = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst videoSize = buf.length;\nconst mode = String($env.TIKTOK_PUBLISH_MODE || 'DIRECT').toUpperCase();\nconst privacy = String($env.TIKTOK_PRIVACY_LEVEL || 'SELF_ONLY').toUpperCase();\nconst caption = String(row.caption_vi || row.title_vi || '11Sport Pickleball #pickleball').slice(0, 2200);\n\nconst isInbox = mode === 'INBOX';\nconst initUrl = isInbox\n  ? 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/'\n  : 'https://open.tiktokapis.com/v2/post/publish/video/init/';\n\nconst sourceInfo = {\n  source: 'FILE_UPLOAD',\n  video_size: videoSize,\n  chunk_size: videoSize,\n  total_chunk_count: 1,\n};\n\nconst initBody = isInbox\n  ? { source_info: sourceInfo }\n  : {\n      post_info: {\n        title: caption,\n        privacy_level: privacy,\n        disable_duet: false,\n        disable_comment: false,\n        disable_stitch: false,\n        video_cover_timestamp_ms: 1000,\n      },\n      source_info: sourceInfo,\n    };\n\nreturn [{\n  json: {\n    lang: 'VN',\n    video_size: videoSize,\n    content_range: `bytes 0-${videoSize - 1}/${videoSize}`,\n    init_url: initUrl,\n    init_body: initBody,\n    mode,\n  },\n  binary: $input.first().binary,\n}];"
+      }
+    },
+    {
+      "id": "tt2-vn-init",
+      "name": "TikTok VN: Init Upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3020,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000,
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: Official TikTok Content Posting API v2 with auto-refreshed Bearer token.",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.init_url }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('Build Refreshed Token File').first().json.vn_access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.init_body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "tt2-vn-attach",
+      "name": "Attach VN Binary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3240,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const initResp = $input.first().json || {};\nconst errCode = initResp.error?.code;\nif (errCode && errCode !== 'ok') {\n  throw new Error(`TikTok VN init failed (${errCode}): ${initResp.error?.message || JSON.stringify(initResp)}`);\n}\nconst uploadUrl = initResp.data?.upload_url;\nconst publishId = initResp.data?.publish_id;\nif (!uploadUrl || !publishId) {\n  throw new Error('TikTok VN init missing upload_url/publish_id: ' + JSON.stringify(initResp));\n}\nconst metaItem = $('Prepare VN Upload Meta').first();\nreturn [{\n  json: {\n    lang: 'VN',\n    publish_id: publishId,\n    upload_url: uploadUrl,\n    content_range: metaItem.json.content_range,\n  },\n  binary: metaItem.binary,\n}];"
+      }
+    },
+    {
+      "id": "tt2-vn-put",
+      "name": "TikTok VN: PUT Binary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3460,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: Direct PUT binary transfer to TikTok open-upload URL returned by /video/init/.",
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $json.upload_url }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "video/mp4"
+            },
+            {
+              "name": "Content-Range",
+              "value": "={{ $json.content_range }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "tt2-vn-wait",
+      "name": "Wait 10s (VN)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3680,
+        200
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 10,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "tt2-vn-status",
+      "name": "TikTok VN: Check Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3900,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "notes": "Why HTTP: Poll TikTok Content Posting API v2 publish status.",
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/post/publish/status/fetch/",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('Build Refreshed Token File').first().json.vn_access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ publish_id: $('Attach VN Binary').first().json.publish_id }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "tt2-en-read",
+      "name": "Read EN Video",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        4120,
+        200
+      ],
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $('Select Top 1 Approved Video').first().json.file_en }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "tt2-en-meta",
+      "name": "Prepare EN Upload Meta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4340,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const row = $('Select Top 1 Approved Video').first().json;\nconst buf = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst videoSize = buf.length;\nconst mode = String($env.TIKTOK_PUBLISH_MODE || 'DIRECT').toUpperCase();\nconst privacy = String($env.TIKTOK_PRIVACY_LEVEL || 'SELF_ONLY').toUpperCase();\nconst caption = String(row.caption_en || row.title_en || '11Sport Pickleball #pickleball').slice(0, 2200);\n\nconst isInbox = mode === 'INBOX';\nconst initUrl = isInbox\n  ? 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/'\n  : 'https://open.tiktokapis.com/v2/post/publish/video/init/';\n\nconst sourceInfo = {\n  source: 'FILE_UPLOAD',\n  video_size: videoSize,\n  chunk_size: videoSize,\n  total_chunk_count: 1,\n};\n\nconst initBody = isInbox\n  ? { source_info: sourceInfo }\n  : {\n      post_info: {\n        title: caption,\n        privacy_level: privacy,\n        disable_duet: false,\n        disable_comment: false,\n        disable_stitch: false,\n        video_cover_timestamp_ms: 1000,\n      },\n      source_info: sourceInfo,\n    };\n\nreturn [{\n  json: {\n    lang: 'EN',\n    video_size: videoSize,\n    content_range: `bytes 0-${videoSize - 1}/${videoSize}`,\n    init_url: initUrl,\n    init_body: initBody,\n    mode,\n  },\n  binary: $input.first().binary,\n}];"
+      }
+    },
+    {
+      "id": "tt2-en-init",
+      "name": "TikTok EN: Init Upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        4560,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000,
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: Official TikTok Content Posting API v2 with auto-refreshed Bearer token.",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.init_url }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('Build Refreshed Token File').first().json.en_access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.init_body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "tt2-en-attach",
+      "name": "Attach EN Binary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4780,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const initResp = $input.first().json || {};\nconst errCode = initResp.error?.code;\nif (errCode && errCode !== 'ok') {\n  throw new Error(`TikTok EN init failed (${errCode}): ${initResp.error?.message || JSON.stringify(initResp)}`);\n}\nconst uploadUrl = initResp.data?.upload_url;\nconst publishId = initResp.data?.publish_id;\nif (!uploadUrl || !publishId) {\n  throw new Error('TikTok EN init missing upload_url/publish_id: ' + JSON.stringify(initResp));\n}\nconst metaItem = $('Prepare EN Upload Meta').first();\nreturn [{\n  json: {\n    lang: 'EN',\n    publish_id: publishId,\n    upload_url: uploadUrl,\n    content_range: metaItem.json.content_range,\n  },\n  binary: metaItem.binary,\n}];"
+      }
+    },
+    {
+      "id": "tt2-en-put",
+      "name": "TikTok EN: PUT Binary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        5000,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: Direct PUT binary transfer to TikTok open-upload URL returned by /video/init/.",
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $json.upload_url }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "video/mp4"
+            },
+            {
+              "name": "Content-Range",
+              "value": "={{ $json.content_range }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "tt2-en-wait",
+      "name": "Wait 10s (EN)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        5220,
+        200
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 10,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "tt2-en-status",
+      "name": "TikTok EN: Check Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        5440,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "notes": "Why HTTP: Poll TikTok Content Posting API v2 publish status.",
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/post/publish/status/fetch/",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('Build Refreshed Token File').first().json.en_access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ publish_id: $('Attach EN Binary').first().json.publish_id }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "tt2-mark-posted",
+      "name": "Mark TikTok Posted",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        5660,
+        200
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "49602180",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "douyin_id": "={{ $('Select Top 1 Approved Video').first().json.douyin_id }}",
+            "status": "Posted",
+            "tiktok_publish_id_vi": "={{ $('Attach VN Binary').first().json.publish_id }}",
+            "tiktok_publish_id_en": "={{ $('Attach EN Binary').first().json.publish_id }}",
+            "posted_at": "={{ new Date().toISOString() }}",
+            "error_message": ""
+          },
+          "schema": [
+            {
+              "id": "douyin_id",
+              "displayName": "douyin_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tiktok_publish_id_vi",
+              "displayName": "tiktok_publish_id_vi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tiktok_publish_id_en",
+              "displayName": "tiktok_publish_id_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "posted_at",
+              "displayName": "posted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "douyin_id"
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "tt2-notify-ok",
+      "name": "Notify Zalo TikTok Posted",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5880,
+        200
+      ],
+      "disabled": false,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('🎉 ĐÃ ĐĂNG TIKTOK 2 KÊNH (Việt + Anh)\\n• Video: ' + $('Select Top 1 Approved Video').first().json.title_vi + '\\n• VN publish_id: ' + $('Attach VN Binary').first().json.publish_id + ' (' + ($json.data?.status || $('TikTok VN: Check Status').first().json.data?.status || 'SENT') + ')\\n• EN publish_id: ' + $('Attach EN Binary').first().json.publish_id + ' (' + ($('TikTok EN: Check Status').first().json.data?.status || 'SENT') + ')\\n• Chế độ: ' + ($env.TIKTOK_PUBLISH_MODE || 'DIRECT') + ' / ' + ($env.TIKTOK_PRIVACY_LEVEL || 'SELF_ONLY')).slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "tt2-mark-err",
+      "name": "Mark TikTok Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2800,
+        480
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vOpBjbkdYVvemPTb",
+          "name": "Google Sheets account"
+        }
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GhQ-uO76IrEuKVlYY0Vo18vTpI2kY6AS0WyQ65EnT7w",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "49602180",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "douyin_id": "={{ $('Select Top 1 Approved Video').first().json.douyin_id }}",
+            "status": "Error",
+            "error_message": "={{ $json.error?.message || $json.message || JSON.stringify($json).slice(0, 300) }}"
+          },
+          "schema": [
+            {
+              "id": "douyin_id",
+              "displayName": "douyin_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "matchingColumns": [
+            "douyin_id"
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "tt2-notify-err",
+      "name": "Notify Zalo TikTok Error",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3040,
+        480
+      ],
+      "disabled": false,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('🚨 LỖI ĐĂNG TIKTOK: ' + $('Select Top 1 Approved Video').first().json.title_vi + '\\n• Chi tiết: ' + ($('Mark TikTok Error').first().json.error_message || 'Kiểm tra credential TikTok OAuth2 trên n8n')).slice(0, 1950) }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Every 30m": {
+      "main": [
+        [
+          {
+            "node": "Read TikTok_Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read TikTok_Queue": {
+      "main": [
+        [
+          {
+            "node": "Select Top 1 Approved Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Top 1 Approved Video": {
+      "main": [
+        [
+          {
+            "node": "Has Approved Video?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Approved Video?": {
+      "main": [
+        [
+          {
+            "node": "Lock Row (Status = Posting)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Lock Row (Status = Posting)": {
+      "main": [
+        [
+          {
+            "node": "Read TikTok Tokens",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read TikTok Tokens": {
+      "main": [
+        [
+          {
+            "node": "Parse Stored Tokens",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Stored Tokens": {
+      "main": [
+        [
+          {
+            "node": "Refresh VN Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refresh VN Token": {
+      "main": [
+        [
+          {
+            "node": "Refresh EN Token",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark TikTok Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refresh EN Token": {
+      "main": [
+        [
+          {
+            "node": "Build Refreshed Token File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark TikTok Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Refreshed Token File": {
+      "main": [
+        [
+          {
+            "node": "Save Refreshed Tokens",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Refreshed Tokens": {
+      "main": [
+        [
+          {
+            "node": "Read VN Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read VN Video": {
+      "main": [
+        [
+          {
+            "node": "Prepare VN Upload Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare VN Upload Meta": {
+      "main": [
+        [
+          {
+            "node": "TikTok VN: Init Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok VN: Init Upload": {
+      "main": [
+        [
+          {
+            "node": "Attach VN Binary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark TikTok Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach VN Binary": {
+      "main": [
+        [
+          {
+            "node": "TikTok VN: PUT Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok VN: PUT Binary": {
+      "main": [
+        [
+          {
+            "node": "Wait 10s (VN)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark TikTok Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 10s (VN)": {
+      "main": [
+        [
+          {
+            "node": "TikTok VN: Check Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok VN: Check Status": {
+      "main": [
+        [
+          {
+            "node": "Read EN Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read EN Video": {
+      "main": [
+        [
+          {
+            "node": "Prepare EN Upload Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare EN Upload Meta": {
+      "main": [
+        [
+          {
+            "node": "TikTok EN: Init Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok EN: Init Upload": {
+      "main": [
+        [
+          {
+            "node": "Attach EN Binary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark TikTok Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach EN Binary": {
+      "main": [
+        [
+          {
+            "node": "TikTok EN: PUT Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok EN: PUT Binary": {
+      "main": [
+        [
+          {
+            "node": "Wait 10s (EN)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark TikTok Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 10s (EN)": {
+      "main": [
+        [
+          {
+            "node": "TikTok EN: Check Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok EN: Check Status": {
+      "main": [
+        [
+          {
+            "node": "Mark TikTok Posted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark TikTok Posted": {
+      "main": [
+        [
+          {
+            "node": "Notify Zalo TikTok Posted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark TikTok Error": {
+      "main": [
+        [
+          {
+            "node": "Notify Zalo TikTok Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "errorWorkflow": "Tz4Jrns6v4od9zaF"
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "4fc6f8df-2c29-42ea-b113-b41c7c3d9b75",
+  "activeVersionId": "4fc6f8df-2c29-42ea-b113-b41c7c3d9b75",
+  "versionCounter": 2,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-12-01T07:10:02.387Z",
+      "createdAt": "2026-12-01T07:10:02.387Z",
+      "role": "workflow:owner",
+      "workflowId": "uInD8Lm0xMRHby3D",
+      "projectId": "Hy6cZM4p8iuSPcds",
+      "project": {
+        "updatedAt": "2026-10-28T03:36:00.851Z",
+        "createdAt": "2026-10-28T03:30:05.037Z",
+        "id": "Hy6cZM4p8iuSPcds",
+        "name": "Sport Viet Nam <11sport.vn@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "d4cf7d98-4e9a-4c0a-8a3e-0767188fd7ac"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

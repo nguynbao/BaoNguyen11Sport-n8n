@@ -98,10 +98,10 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "http://host.docker.internal:11434/api/chat",
+        "url": "={{ ($env.OLLAMA_BASE_URL || 'http://ollama:11434').replace(/\\/$/, '') + '/api/chat' }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: 'qwen2.5:7b', stream: false, format: 'json', options: { temperature: 0.7, num_ctx: 2048, num_predict: 500 }, messages: [ { role: 'system', content: $json.systemPrompt }, { role: 'user', content: `Hôm nay là ${$json.dateStr} tại Đà Nẵng. Thời tiết: ${$json.weatherSummary}` } ] }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: $env.OLLAMA_MODEL || 'qwen3:14b', stream: false, think: false, format: 'json', options: { temperature: 0.7, num_ctx: 2048, num_predict: 600 }, messages: [ { role: 'system', content: $json.systemPrompt }, { role: 'user', content: `Hôm nay là ${$json.dateStr} tại Đà Nẵng. Thời tiết: ${$json.weatherSummary}` } ] }) }}",
         "options": {
           "timeout": 120000
         }

@@ -13,7 +13,7 @@
         -40
       ],
       "parameters": {
-        "content": "### WF1 — Thu thập đa nguồn & AI Biên tập (Ollama `qwen2.5:7b`)\n• Chạy **4 lần/ngày** (`07:00, 11:00, 15:00, 19:00` VN) — đa dạng nhiều nguồn RSS.\n• Lọc trùng 2 lớp (URL + Jaccard ≥ 0.6) → trộn đều đa nguồn → **Limit 1 bài/lượt**.\n• Chấm điểm 1–10 + `key_facts` + bài song ngữ (`English below:`) → gửi thẻ duyệt về Zalo.",
+        "content": "### WF1 — Thu thập đa nguồn & AI Biên tập (Ollama `qwen3:14b`)\n• Chạy **4 lần/ngày** (`07:00, 11:00, 15:00, 19:00` VN) — đa dạng nhiều nguồn RSS.\n• Lọc trùng 3 lớp (`Content_Queue` + Data Table `Seen_Articles`: URL chuẩn hóa + tiêu đề chính xác + Jaccard ≥ 0.45 / Overlap ≥ 0.65 trong 30 ngày) → trộn đều đa nguồn → **Limit 1 bài/lượt**.\n• Chấm điểm 1–10 + `key_facts` + bài song ngữ (`English below`) → gửi thẻ duyệt về Zalo.",
         "height": 200,
         "width": 720,
         "color": 5
@@ -65,7 +65,7 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
+          "id": "vOpBjbkdYVvemPTb",
           "name": "Google Sheets account"
         }
       }
@@ -80,7 +80,7 @@
         180
       ],
       "parameters": {
-        "jsCode": "const items = $input.all();\nconst active = items\n  .map(i => i.json)\n  .filter(r => String(r.active || '').trim().toUpperCase() === 'Y' && String(r.type || '').trim().toUpperCase() === 'RSS' && r.url);\n\nif (active.length === 0) {\n  return [];\n}\n\nreturn active.map(r => ({\n  json: {\n    source_name: String(r.source_name || '').trim(),\n    url: String(r.url || '').trim(),\n    weight: Number(r.weight || 2),\n    allow_image: String(r.allow_image || 'N').trim().toUpperCase(),\n  }\n}));"
+        "jsCode": "const items = $input.all();\nconst defaultGearSources = [\n  { source_name: 'Pickleball Effect - Gear & Paddles', url: 'https://pickleballeffect.com/feed/', type: 'RSS', active: 'Y', weight: 1, allow_image: 'Y' },\n  { source_name: 'Pickleball Union - Gear & Reviews', url: 'https://pickleballunion.com/category/gear/feed/', type: 'RSS', active: 'Y', weight: 1, allow_image: 'Y' },\n  { source_name: 'CRBN Pickleball Official', url: 'https://crbnpickleball.com/blogs/news.atom', type: 'RSS', active: 'Y', weight: 1, allow_image: 'Y' },\n  { source_name: 'Six Zero Pickleball Official', url: 'https://www.sixzeropickleball.com/blogs/news.atom', type: 'RSS', active: 'Y', weight: 1, allow_image: 'Y' },\n  { source_name: 'Paddletek Pickleball Official', url: 'https://www.paddletek.com/blogs/news.atom', type: 'RSS', active: 'Y', weight: 1, allow_image: 'Y' },\n  { source_name: 'Ronbus Pickleball Official', url: 'https://www.ronbus.com/blogs/news.atom', type: 'RSS', active: 'Y', weight: 1, allow_image: 'Y' },\n  { source_name: 'Bread & Butter Pickleball', url: 'https://www.bnbpickleball.com/blogs/news.atom', type: 'RSS', active: 'Y', weight: 1, allow_image: 'Y' },\n  { source_name: 'Chorus Pickleball Gear', url: 'https://choruspickleball.com/blogs/news.atom', type: 'RSS', active: 'Y', weight: 2, allow_image: 'Y' },\n  { source_name: 'Google News - New Paddles & Gear', url: 'https://news.google.com/rss/search?q=(JOOLA+OR+Selkirk+OR+CRBN+OR+Gearbox+OR+%22Six+Zero%22+OR+Paddletek+OR+Vatic)+pickleball+(paddle+OR+ball+OR+shoe+OR+bag+OR+gear)+when:7d&hl=en-US&gl=US&ceid=US:en', type: 'RSS', active: 'Y', weight: 1, allow_image: 'N' },\n];\n\nconst sheetRows = items.map(i => i.json);\nconst existingUrls = new Set(sheetRows.map(r => String(r.url || '').trim()).filter(Boolean));\nfor (const gs of defaultGearSources) {\n  if (!existingUrls.has(gs.url)) {\n    sheetRows.push(gs);\n  }\n}\n\nconst active = sheetRows\n  .filter(r => String(r.active || '').trim().toUpperCase() === 'Y' && String(r.type || '').trim().toUpperCase() === 'RSS' && r.url);\n\nif (active.length === 0) {\n  return [];\n}\n\nreturn active.map(r => ({\n  json: {\n    source_name: String(r.source_name || '').trim(),\n    url: String(r.url || '').trim(),\n    weight: Number(r.weight || 2),\n    allow_image: String(r.allow_image || 'N').trim().toUpperCase(),\n  }\n}));"
       }
     },
     {
@@ -123,7 +123,7 @@
         140
       ],
       "parameters": {
-        "jsCode": "const DROP = /^(utm_|fbclid|gclid|mc_|ref$)/i;\nconst SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;\nconst now = Date.now();\n\nfunction normalizeUrl(raw) {\n  const s = String(raw || '').trim();\n  const m = s.match(/^(https?:\\/\\/)([^\\/?#]+)([^?#]*)(\\?[^#]*)?/i);\n  if (!m) return null;\n  const proto = m[1].toLowerCase();\n  const host = m[2].toLowerCase().replace(/^www\\./, '');\n  const pathname = m[3] || '';\n  const query = m[4] ? m[4].slice(1) : '';\n  const kept = query\n    ? query.split('&').filter(p => {\n        if (!p) return false;\n        const key = decodeURIComponent(p.split('=')[0] || '');\n        return !DROP.test(key);\n      })\n    : [];\n  const qs = kept.length ? '?' + kept.join('&') : '';\n  const cleanUrl = (proto + host + pathname + qs).replace(/\\/$/, '');\n  return { cleanUrl, host };\n}\n\n// Map source metadata by feed host/name from Filter Active RSS Sources\nconst sources = $('Filter Active RSS Sources').all().map(i => i.json);\n\nconst results = [];\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  const rawUrl = j.link || j.guid || '';\n  const parsed = normalizeUrl(rawUrl);\n  if (!parsed) continue;\n  const { cleanUrl, host } = parsed;\n\n  // Filter out articles older than 7 days\n  const pubRaw = j.isoDate || j.pubDate || '';\n  const pubMs = pubRaw ? Date.parse(pubRaw) : now;\n  if (!Number.isNaN(pubMs) && (now - pubMs) > SEVEN_DAYS_MS) {\n    continue;\n  }\n\n  // Match back to Sources_Config metadata\n  const matchedSource = sources.find(s => String(s.url || '').toLowerCase().includes(host)) || {\n    source_name: host || 'Unknown',\n    weight: 2,\n    allow_image: 'N',\n  };\n\n  const rawText = String(j.contentSnippet || j.content || j.summary || '')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n\n  const htmlBody = String(j['content:encoded'] || j.content || j.summary || '');\n  const imgMatch = htmlBody.match(/<img[^>]+src=[\"']([^\"']+)[\"']/i);\n  const rawImage = j.enclosure?.url || j['media:content']?.$?.url || (imgMatch ? imgMatch[1] : '');\n  const safeImage = matchedSource.allow_image === 'Y' ? rawImage : '';\n\n  results.push({\n    json: {\n      _record_type: 'new_article',\n      source_url: cleanUrl,\n      source_name: matchedSource.source_name,\n      weight: Number(matchedSource.weight || 2),\n      allow_image: matchedSource.allow_image,\n      raw_title: String(j.title || '').trim(),\n      raw_content: rawText.slice(0, 1500),\n      raw_excerpt: rawText.slice(0, 800),\n      image_url: safeImage,\n      published_at: Number.isNaN(pubMs) ? new Date().toISOString() : new Date(pubMs).toISOString(),\n    }\n  });\n}\nreturn results;"
+        "jsCode": "const DROP = /^(utm_|fbclid|gclid|mc_|ref$|oc$|guccounter$|guce_referrer|igshid$|si$|s$|fb_action_)/i;\nconst SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;\nconst now = Date.now();\n\nfunction normalizeUrl(raw) {\n  const s = String(raw || '').trim();\n  const m = s.match(/^(https?:\\/\\/)([^\\/?#]+)([^?#]*)(\\?[^#]*)?/i);\n  if (!m) return null;\n  const proto = m[1].toLowerCase();\n  const host = m[2].toLowerCase().replace(/^www\\./, '');\n  const pathname = m[3] || '';\n  const query = m[4] ? m[4].slice(1) : '';\n  const kept = query\n    ? query.split('&').filter(p => {\n        if (!p) return false;\n        const key = decodeURIComponent(p.split('=')[0] || '');\n        return !DROP.test(key);\n      })\n    : [];\n  const qs = kept.length ? '?' + kept.join('&') : '';\n  const cleanUrl = (proto + host + pathname + qs).replace(/\\/$/, '');\n  return { cleanUrl, host };\n}\n\nfunction normalizeTitle(raw) {\n  return String(raw || '')\n    .replace(/\\s+-\\s+[^-]{2,50}$/, '')\n    .replace(/['’]s\\b/gi, '')\n    .toLowerCase()\n    .replace(/[^\\p{L}\\p{N}\\s]/gu, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\n// Map source metadata by feed host/name from Filter Active RSS Sources\nconst sources = $('Filter Active RSS Sources').all().map(i => i.json);\n\nconst results = [];\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  const rawUrl = j.link || j.guid || '';\n  const parsed = normalizeUrl(rawUrl);\n  if (!parsed) continue;\n  const { cleanUrl, host } = parsed;\n\n  // Filter out articles older than 7 days\n  const pubRaw = j.isoDate || j.pubDate || '';\n  const pubMs = pubRaw ? Date.parse(pubRaw) : now;\n  if (!Number.isNaN(pubMs) && (now - pubMs) > SEVEN_DAYS_MS) {\n    continue;\n  }\n\n  // Match back to Sources_Config metadata\n  const matchedSource = sources.find(s => String(s.url || '').toLowerCase().includes(host)) || {\n    source_name: host || 'Unknown',\n    weight: 2,\n    allow_image: 'N',\n  };\n\n  // Ưu tiên lấy toàn bộ bài viết dài từ content:encoded / content:encodedSnippet thay vì contentSnippet (chỉ có 1 câu tóm tắt ngắn)\n  const fullHtmlOrText = String(\n    j['content:encodedSnippet'] ||\n    j['content:encoded'] ||\n    j.content ||\n    j.contentSnippet ||\n    j.summary ||\n    ''\n  );\n  const rawText = fullHtmlOrText\n    .replace(/<(script|style)[^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ')\n    .replace(/<\\/?(p|div|br|li|h[1-6]|blockquote|tr)[^>]*>/gi, '\\n')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/[ \\t]+/g, ' ')\n    .replace(/\\n{3,}/g, '\\n\\n')\n    .trim();\n\n  const htmlBody = String(j['content:encoded'] || j.content || j.summary || '');\n  const imgMatch = htmlBody.match(/<img[^>]+src=[\"']([^\"']+)[\"']/i);\n  const rawImage = j.enclosure?.url || j['media:content']?.$?.url || (imgMatch ? imgMatch[1] : '');\n  const safeImage = matchedSource.allow_image === 'Y' ? rawImage : '';\n  const rawTitle = String(j.title || '').trim();\n\n  results.push({\n    json: {\n      _record_type: 'new_article',\n      source_url: cleanUrl,\n      source_name: matchedSource.source_name,\n      weight: Number(matchedSource.weight || 2),\n      allow_image: matchedSource.allow_image,\n      raw_title: rawTitle,\n      normalized_title: normalizeTitle(rawTitle),\n      raw_content: rawText.slice(0, 8000),\n      raw_excerpt: rawText.slice(0, 800),\n      image_url: safeImage,\n      published_at: Number.isNaN(pubMs) ? new Date().toISOString() : new Date(pubMs).toISOString(),\n    }\n  });\n}\nreturn results;"
       }
     },
     {
@@ -153,7 +153,7 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
+          "id": "vOpBjbkdYVvemPTb",
           "name": "Google Sheets account"
         }
       }
@@ -164,11 +164,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        920,
+        1160,
         440
       ],
       "parameters": {
-        "jsCode": "return $input.all().map(item => ({\n  json: {\n    _record_type: 'existing_row',\n    source_url: String(item.json.source_url || '').trim(),\n    raw_title: String(item.json.raw_title || '').trim(),\n    created_at: String(item.json.created_at || '').trim(),\n    status: String(item.json.status || '').trim(),\n  }\n}));"
+        "jsCode": "const sheetRows = $('Read Content_Queue (All Status)').all();\nconst seenRows = $input.all();\n\nconst combined = [...sheetRows, ...seenRows]\n  .map(item => item.json || {})\n  .filter(r => String(r.source_url || '').trim() || String(r.raw_title || '').trim() || String(r.normalized_title || '').trim());\n\nif (combined.length === 0) {\n  return [{\n    json: {\n      _record_type: 'existing_row',\n      source_url: '',\n      normalized_title: '',\n      raw_title: '',\n      created_at: '',\n      status: '',\n    }\n  }];\n}\n\nreturn combined.map(r => ({\n  json: {\n    _record_type: 'existing_row',\n    source_url: String(r.source_url || '').trim(),\n    normalized_title: String(r.normalized_title || '').trim(),\n    raw_title: String(r.raw_title || '').trim(),\n    created_at: String(r.seen_at || r.created_at || '').trim(),\n    status: String(r.status || '').trim(),\n  }\n}));"
       }
     },
     {
@@ -194,7 +194,7 @@
         260
       ],
       "parameters": {
-        "jsCode": "const LIMIT = 1;\nconst JACCARD_THRESHOLD = 0.6;\nconst SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;\nconst now = Date.now();\n\nconst tokens = t => new Set(\n  String(t || '')\n    .toLowerCase()\n    .replace(/[^\\p{L}\\p{N}\\s]/gu, ' ')\n    .split(/\\s+/)\n    .filter(w => w.length > 2)\n);\n\nconst jaccard = (a, b) => {\n  if (a.size === 0 || b.size === 0) return 0;\n  const inter = [...a].filter(x => b.has(x)).length;\n  return inter / ((a.size + b.size - inter) || 1);\n};\n\nconst all = $input.all().map(i => i.json);\nconst existing = all.filter(r => r._record_type === 'existing_row');\nconst incoming = all.filter(r => r._record_type === 'new_article');\n\n// Layer 1: Exact normalized URL set across ALL statuses (including Rejected & Expired)\nconst seenUrls = new Set(existing.map(r => r.source_url).filter(Boolean));\n\n// Layer 2: Recent titles (last 7 days) for Jaccard topic dedup\nconst recentTitleSets = existing\n  .filter(r => {\n    if (!r.raw_title) return false;\n    if (!r.created_at) return true;\n    const ms = Date.parse(r.created_at);\n    return Number.isNaN(ms) || (now - ms) <= SEVEN_DAYS_MS;\n  })\n  .map(r => tokens(r.raw_title));\n\n// Sort incoming by source weight ASC (1 = highest priority), then newest published_at DESC\nincoming.sort((a, b) => {\n  if (a.weight !== b.weight) return a.weight - b.weight;\n  return Date.parse(b.published_at || 0) - Date.parse(a.published_at || 0);\n});\n\n// Round-robin across sources so multiple sources get fair representation\nconst bySource = new Map();\nfor (const art of incoming) {\n  if (!art.source_url || seenUrls.has(art.source_url)) continue;\n  const key = art.source_name || 'Unknown';\n  if (!bySource.has(key)) bySource.set(key, []);\n  bySource.get(key).push(art);\n}\nconst balanced = [];\nlet added = true;\nwhile (added) {\n  added = false;\n  for (const list of bySource.values()) {\n    if (list.length > 0) {\n      balanced.push(list.shift());\n      added = true;\n    }\n  }\n}\n\nconst outDuplicates = [];\nconst outToAi = [];\n\nfor (const art of balanced) {\n  if (!art.source_url || seenUrls.has(art.source_url)) {\n    continue;\n  }\n  seenUrls.add(art.source_url);\n\n  const artTokens = tokens(art.raw_title);\n  const isDupTopic = recentTitleSets.some(tSet => jaccard(artTokens, tSet) >= JACCARD_THRESHOLD);\n\n  if (isDupTopic) {\n    outDuplicates.push({\n      json: {\n        ...art,\n        _action: 'reject_duplicate',\n        score: 0,\n        score_reason: 'duplicate_topic',\n        status: 'Rejected',\n        created_at: new Date().toISOString(),\n      }\n    });\n    continue;\n  }\n\n  if (outToAi.length < LIMIT) {\n    recentTitleSets.push(artTokens);\n    outToAi.push({\n      json: {\n        ...art,\n        _action: 'evaluate_ai',\n      }\n    });\n  }\n}\n\nreturn [...outDuplicates, ...outToAi];"
+        "jsCode": "const MAX_CANDIDATES = 3;\nconst JACCARD_THRESHOLD = 0.45;\nconst OVERLAP_THRESHOLD = 0.65;\nconst MIN_OVERLAP_TOKENS = 3;\nconst TITLE_DEDUP_DAYS_MS = 30 * 24 * 60 * 60 * 1000;\nconst DROP = /^(utm_|fbclid|gclid|mc_|ref$|oc$|guccounter$|guce_referrer|igshid$|si$|s$|fb_action_)/i;\nconst STOPWORDS = new Set([\n  'the', 'and', 'for', 'with', 'that', 'this', 'from', 'your', 'you', 'are', 'was',\n  'were', 'will', 'can', 'how', 'why', 'what', 'when', 'where', 'who', 'into', 'out',\n  'new', 'all', 'more', 'most', 'best', 'top', 'first', 'just', 'get', 'has', 'have',\n  'had', 'not', 'but', 'about', 'after', 'before', 'over', 'under', 'than', 'then',\n  'pickleball', '2025', '2026', '2027',\n  'của', 'cho', 'với', 'các', 'những', 'trong', 'khi', 'này', 'như', 'được', 'làm', 'tại',\n]);\nconst now = Date.now();\n\nfunction normalizeUrl(raw) {\n  const s = String(raw || '').trim();\n  const m = s.match(/^(https?:\\/\\/)([^\\/?#]+)([^?#]*)(\\?[^#]*)?/i);\n  if (!m) return s.toLowerCase().replace(/\\/$/, '');\n  const proto = m[1].toLowerCase();\n  const host = m[2].toLowerCase().replace(/^www\\./, '');\n  const pathname = m[3] || '';\n  const query = m[4] ? m[4].slice(1) : '';\n  const kept = query\n    ? query.split('&').filter(p => {\n        if (!p) return false;\n        const key = decodeURIComponent(p.split('=')[0] || '');\n        return !DROP.test(key);\n      })\n    : [];\n  const qs = kept.length ? '?' + kept.join('&') : '';\n  return (proto + host + pathname + qs).replace(/\\/$/, '');\n}\n\nfunction normalizeTitle(raw) {\n  return String(raw || '')\n    .replace(/\\s+-\\s+[^-]{2,50}$/, '')\n    .replace(/['’]s\\b/gi, '')\n    .toLowerCase()\n    .replace(/[^\\p{L}\\p{N}\\s]/gu, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\nconst tokens = t => new Set(\n  normalizeTitle(t)\n    .split(/\\s+/)\n    .filter(w => w.length > 2 && !STOPWORDS.has(w))\n);\n\nconst isSimilarTitle = (a, b) => {\n  if (a.size === 0 || b.size === 0) return false;\n  const inter = [...a].filter(x => b.has(x)).length;\n  const jaccard = inter / ((a.size + b.size - inter) || 1);\n  const overlap = inter / Math.min(a.size, b.size);\n  return jaccard >= JACCARD_THRESHOLD || (inter >= MIN_OVERLAP_TOKENS && overlap >= OVERLAP_THRESHOLD);\n};\n\nconst all = $input.all().map(i => i.json);\nconst existing = all.filter(r => r._record_type === 'existing_row');\nconst incoming = all.filter(r => r._record_type === 'new_article');\n\n// Layer 1: Exact normalized URL set across ALL history (Content_Queue + Seen_Articles)\nconst seenUrls = new Set(\n  existing.map(r => normalizeUrl(r.source_url)).filter(Boolean)\n);\n\n// Layer 2a: Exact normalized title set across ALL history (prevents same title from Google News vs direct RSS)\nconst seenExactTitles = new Set(\n  existing.map(r => r.normalized_title || normalizeTitle(r.raw_title)).filter(Boolean)\n);\n\n// Layer 2b: Recent titles (last 30 days) for fuzzy Jaccard + Overlap topic dedup\nconst recentTitleSets = existing\n  .filter(r => {\n    if (!r.raw_title && !r.normalized_title) return false;\n    if (!r.created_at) return true;\n    const ms = Date.parse(r.created_at);\n    return Number.isNaN(ms) || (now - ms) <= TITLE_DEDUP_DAYS_MS;\n  })\n  .map(r => tokens(r.normalized_title || r.raw_title))\n  .filter(s => s.size > 0);\n\n// Sort incoming by source weight ASC (1 = highest priority), then newest published_at DESC\nincoming.sort((a, b) => {\n  if (a.weight !== b.weight) return a.weight - b.weight;\n  return Date.parse(b.published_at || 0) - Date.parse(a.published_at || 0);\n});\n\n// Round-robin across sources so multiple sources get fair representation\nconst bySource = new Map();\nfor (const art of incoming) {\n  const normUrl = normalizeUrl(art.source_url);\n  const normTitle = art.normalized_title || normalizeTitle(art.raw_title);\n  if (!normUrl || seenUrls.has(normUrl)) continue;\n  if (normTitle && seenExactTitles.has(normTitle)) continue;\n  const key = art.source_name || 'Unknown';\n  if (!bySource.has(key)) bySource.set(key, []);\n  bySource.get(key).push({ ...art, source_url: normUrl, normalized_title: normTitle });\n}\n\nconst balanced = [];\nlet added = true;\nwhile (added) {\n  added = false;\n  for (const list of bySource.values()) {\n    if (list.length > 0) {\n      balanced.push(list.shift());\n      added = true;\n    }\n  }\n}\n\nconst outDuplicates = [];\nconst candidates = [];\n\nfor (const art of balanced) {\n  if (!art.source_url || seenUrls.has(art.source_url)) {\n    continue;\n  }\n  if (art.normalized_title && seenExactTitles.has(art.normalized_title)) {\n    continue;\n  }\n  seenUrls.add(art.source_url);\n  if (art.normalized_title) seenExactTitles.add(art.normalized_title);\n\n  const artTokens = tokens(art.raw_title);\n  const isDupTopic = recentTitleSets.some(tSet => isSimilarTitle(artTokens, tSet));\n\n  if (isDupTopic) {\n    outDuplicates.push({\n      json: {\n        ...art,\n        _action: 'reject_duplicate',\n        score: 0,\n        score_reason: 'duplicate_topic',\n        status: 'Rejected',\n        created_at: new Date().toISOString(),\n      }\n    });\n    continue;\n  }\n\n  if (candidates.length < MAX_CANDIDATES) {\n    if (artTokens.size > 0) recentTitleSets.push(artTokens);\n    candidates.push(art);\n  }\n}\n\nconst outToAi = candidates.length > 0\n  ? [{\n      json: {\n        ...candidates[0],\n        _action: 'evaluate_ai',\n        _attempt: 1,\n        _remaining_candidates: candidates.slice(1),\n      }\n    }]\n  : [];\n\nreturn [...outDuplicates, ...outToAi];"
       }
     },
     {
@@ -335,9 +335,68 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
+          "id": "vOpBjbkdYVvemPTb",
           "name": "Google Sheets account"
         }
+      }
+    },
+    {
+      "id": "wf1-select-candidate",
+      "name": "Select 1 Candidate to Generate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2020,
+        380
+      ],
+      "parameters": {
+        "jsCode": "// Luôn chỉ xuất đúng 1 bài viết mỗi lượt để tiết kiệm RAM/CPU khi gọi Ollama\nconst item = $input.first();\nif (!item) return [];\nreturn [{ json: item.json }];"
+      }
+    },
+    {
+      "id": "wf1-fetch-full-page",
+      "name": "Fetch Full Article Web Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        2130,
+        380
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.source_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "fullPageHtml"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "wf1-enrich-content",
+      "name": "Enrich Full Article Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        380
+      ],
+      "parameters": {
+        "jsCode": "const src = $('Select 1 Candidate to Generate').first()?.json || {};\nconst pageHtml = String($input.first()?.json?.fullPageHtml || '');\n\nlet fullContent = String(src.raw_content || '').trim();\n\n// Nếu RSS chỉ trả về đoạn ngắn (< 1200 ký tự) và tải được trang gốc, trích xuất thêm nội dung bài báo từ HTML\nif (fullContent.length < 1200 && pageHtml.length > 500) {\n  const articleMatch = pageHtml.match(/<article[^>]*>([\\s\\S]*?)<\\/article>/i) || pageHtml.match(/<main[^>]*>([\\s\\S]*?)<\\/main>/i);\n  const targetHtml = articleMatch ? articleMatch[1] : pageHtml;\n  const paragraphs = [];\n  const pRegex = /<(p|h2|h3|li|blockquote)[^>]*>([\\s\\S]*?)<\\/\\1>/gi;\n  let m;\n  while ((m = pRegex.exec(targetHtml)) !== null) {\n    const txt = m[2]\n      .replace(/<[^>]+>/g, ' ')\n      .replace(/&nbsp;|&#160;/g, ' ')\n      .replace(/&amp;/g, '&')\n      .replace(/&quot;/g, '\"')\n      .replace(/&#39;/g, \"'\")\n      .replace(/\\s+/g, ' ')\n      .trim();\n    if (txt.length >= 35 && !/cookie|privacy policy|subscribe|newsletter|all rights reserved/i.test(txt)) {\n      paragraphs.push(txt);\n    }\n  }\n  const extracted = paragraphs.join('\\n\\n').slice(0, 8000);\n  if (extracted.length > fullContent.length) {\n    fullContent = extracted;\n  }\n}\n\nreturn [{\n  json: {\n    ...src,\n    raw_content: fullContent.slice(0, 8000),\n  }\n}];"
       }
     },
     {
@@ -349,7 +408,7 @@
       "maxTries": 3,
       "waitBetweenTries": 3000,
       "position": [
-        2160,
+        2360,
         380
       ],
       "parameters": {
@@ -357,9 +416,9 @@
         "url": "={{ ($env.OLLAMA_BASE_URL || 'http://ollama:11434').replace(/\\/$/, '') + '/api/chat' }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: $env.OLLAMA_MODEL || 'qwen2.5:7b', stream: false, format: 'json', options: { temperature: 0.4, num_ctx: 3072, num_predict: 650 }, messages: [ { role: 'system', content: \"Vai tr\\u00f2: B\\u1ea1n l\\u00e0 bi\\u00ean t\\u1eadp vi\\u00ean chuy\\u00ean s\\u00e2u v\\u1ec1 Pickleball t\\u1ea1i Vi\\u1ec7t Nam (vi\\u1ebft song ng\\u1eef Vi\\u1ec7t - Anh).\\nNhi\\u1ec7m v\\u1ee5: \\u0110\\u1ecdc b\\u00e0i ngu\\u1ed3n (ti\\u1ebfng Anh/Vi\\u1ec7t), ch\\u1ea5m \\u0111i\\u1ec3m gi\\u00e1 tr\\u1ecb v\\u1edbi c\\u1ed9ng \\u0111\\u1ed3ng ng\\u01b0\\u1eddi ch\\u01a1i v\\u00e0 vi\\u1ebft th\\u00e0nh b\\u00e0i \\u0111\\u0103ng Facebook song ng\\u1eef t\\u1ef1 nhi\\u00ean, cu\\u1ed1n h\\u00fat.\\n\\nQuy t\\u1eafc:\\n1. STRICT GROUNDING: ch\\u1ec9 d\\u00f9ng th\\u00f4ng tin c\\u00f3 trong b\\u00e0i ngu\\u1ed3n. Kh\\u00f4ng suy \\u0111o\\u00e1n t\\u00ean, t\\u1ef7 s\\u1ed1, ng\\u00e0y, th\\u00f4ng s\\u1ed1. Thi\\u1ebfu th\\u00f4ng tin th\\u00ec b\\u1ecf qua, tuy\\u1ec7t \\u0111\\u1ed1i kh\\u00f4ng b\\u1ecba.\\n2. Li\\u1ec7t k\\u00ea trong key_facts m\\u1ecdi t\\u00ean, con s\\u1ed1, ng\\u00e0y, th\\u00f4ng s\\u1ed1 b\\u1ea1n \\u0111\\u00e3 d\\u00f9ng, \\u0111\\u00fang nh\\u01b0 ngu\\u1ed3n.\\n3. Kh\\u00f4ng d\\u1ecbch t\\u1eebng ch\\u1eef v\\u00e0 kh\\u00f4ng b\\u00e1m s\\u00e1t c\\u1ea5u tr\\u00fac c\\u00e2u c\\u1ee7a ngu\\u1ed3n. T\\u00f3m t\\u1eaft \\u00fd ch\\u00ednh, th\\u00eam 1 c\\u00e2u g\\u00f3c nh\\u00ecn ho\\u1eb7c c\\u00e2u h\\u1ecfi m\\u1edf d\\u00e0nh cho c\\u1ed9ng \\u0111\\u1ed3ng ng\\u01b0\\u1eddi ch\\u01a1i.\\n4. C\\u1ea4U TR\\u00daC B\\u00c0I \\u0110\\u0102NG SONG NG\\u1eee (trong tr\\u01b0\\u1eddng caption):\\n   - Ph\\u1ea7n 1 (Ti\\u1ebfng Vi\\u1ec7t): M\\u1edf \\u0111\\u1ea7u b\\u1eb1ng 1 c\\u00e2u Hook cu\\u1ed1n h\\u00fat, chia \\u0111o\\u1ea1n ng\\u1eafn (2-3 d\\u00f2ng), 3-5 emoji, gi\\u1eef nguy\\u00ean thu\\u1eadt ng\\u1eef quen thu\\u1ed9c (Dink, Kitchen, Drive, Erne, PPA, DUPR...), k\\u1ebft b\\u1eb1ng 1 c\\u00e2u h\\u1ecfi t\\u01b0\\u01a1ng t\\u00e1c.\\n   - D\\u00f2ng ng\\u0103n c\\u00e1ch: xu\\u1ed1ng d\\u00f2ng, ghi r\\u00f5 `---` r\\u1ed3i `English below:`\\n   - Ph\\u1ea7n 2 (Ti\\u1ebfng Anh): T\\u00f3m t\\u1eaft t\\u1ef1 nhi\\u00ean, s\\u00fac t\\u00edch b\\u1eb1ng ti\\u1ebfng Anh (\\u0111\\u00fang d\\u1eef ki\\u1ec7n t\\u1eeb ngu\\u1ed3n) + 1 c\\u00e2u h\\u1ecfi m\\u1edf cho c\\u1ed9ng \\u0111\\u1ed3ng qu\\u1ed1c t\\u1ebf.\\n   - Cu\\u1ed1i b\\u00e0i: ghi `Ngu\\u1ed3n / Source: {source_name}` v\\u00e0 3-5 hashtag (v\\u00ed d\\u1ee5: #Pickleball #PickleballVietnam ...).\\n5. KH\\u00d4NG ch\\u00e8n \\u0111\\u01b0\\u1eddng link v\\u00e0o caption. Link g\\u1ed1c \\u0111\\u1eb7t trong first_comment.\\n6. Ch\\u1ea5m score 1-10: 9-10 tin l\\u1edbn, m\\u1edbi, h\\u1eefu \\u00edch; 5-6 b\\u00ecnh th\\u01b0\\u1eddng; 1-4 qu\\u1ea3ng c\\u00e1o, l\\u1eb7p \\u00fd, \\u00edt gi\\u00e1 tr\\u1ecb ho\\u1eb7c tin c\\u0169 h\\u01a1n 7 ng\\u00e0y. Gi\\u1ea3i th\\u00edch ng\\u1eafn trong score_reason.\\n7. Tr\\u1ea3 v\\u1ec1 \\u0110\\u00daNG \\u0111\\u1ecbnh d\\u1ea1ng JSON theo schema \\u0111\\u00e3 cung c\\u1ea5p, kh\\u00f4ng th\\u00eam gi\\u1ea3i th\\u00edch b\\u00ean ngo\\u00e0i.\\n\\nTr\\u1ea3 v\\u1ec1 JSON object c\\u00f3 \\u0111\\u00fang c\\u00e1c key: score (int 1-10), score_reason (string), category (\\\"Tin n\\u00f3ng\\\"|\\\"Gi\\u1ea3i \\u0111\\u1ea5u\\\"|\\\"Review v\\u1ee3t\\\"|\\\"K\\u1ef9 thu\\u1eadt\\\"|\\\"Ki\\u1ebfn th\\u1ee9c\\\"), key_facts (array of strings), caption (string song ng\\u1eef Vi\\u1ec7t - Anh c\\u00f3 d\\u00f2ng --- v\\u00e0 English below:), first_comment (string ch\\u1ee9a link g\\u1ed1c).\" }, { role: 'user', content: `Nguồn: ${$json.source_name}\\nLink gốc: ${$json.source_url}\\nNgày đăng: ${$json.published_at}\\nTiêu đề: ${$json.raw_title}\\n\\nNội dung bài nguồn:\\n${$json.raw_content}` } ] }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: $env.OLLAMA_MODEL || 'qwen3:14b', stream: false, think: false, format: 'json', options: { temperature: 0.45, num_ctx: 6144, num_predict: 2400 }, messages: [ { role: 'system', content: \"# VAI TR\\u00d2\\nB\\u1ea1n l\\u00e0 bi\\u00ean t\\u1eadp vi\\u00ean n\\u1ed9i dung c\\u1ee7a 11 SPORT, m\\u1ed9t shop Pickleball t\\u1ea1i \\u0110\\u00e0 N\\u1eb5ng.\\nNhi\\u1ec7m v\\u1ee5: bi\\u1ebfn n\\u1ed9i dung ngu\\u1ed3n (b\\u00e0i b\\u00e1o, video, tin t\\u1ee9c, th\\u00f4ng tin s\\u1ea3n ph\\u1ea9m, s\\u1ef1 ki\\u1ec7n...) th\\u00e0nh caption m\\u1ea1ng x\\u00e3 h\\u1ed9i song ng\\u1eef Vi\\u1ec7t - Anh, h\\u1eefu \\u00edch cho ng\\u01b0\\u1eddi ch\\u01a1i Pickleball t\\u1ea1i Vi\\u1ec7t Nam, v\\u00e0 mang gi\\u1ecdng c\\u1ee7a m\\u1ed9t shop c\\u00f3 kinh nghi\\u1ec7m th\\u1eadt.\\n\\n# TH\\u00d4NG TIN TH\\u01af\\u01a0NG HI\\u1ec6U\\n- T\\u00ean: 11 SPORT \\u2013 Pickleball Shop\\n- \\u0110\\u1ecba ch\\u1ec9: 24 T\\u1ed1 H\\u1eefu, \\u0110\\u00e0 N\\u1eb5ng\\n- Hotline: 076 576 3456\\n- Gi\\u1edd m\\u1edf c\\u1eeda: 08:00 \\u2013 21:00\\n- \\u0110\\u1ed1i t\\u01b0\\u1ee3ng: ng\\u01b0\\u1eddi ch\\u01a1i Pickleball t\\u1eeb m\\u1edbi b\\u1eaft \\u0111\\u1ea7u \\u0111\\u1ebfn trung c\\u1ea5p, ch\\u1ee7 y\\u1ebfu \\u1edf \\u0110\\u00e0 N\\u1eb5ng v\\u00e0 Vi\\u1ec7t Nam\\n- Gi\\u1ecdng v\\u0103n: th\\u00e2n thi\\u1ec7n, g\\u1ea7n g\\u0169i nh\\u01b0 ng\\u01b0\\u1eddi ch\\u01a1i n\\u00f3i chuy\\u1ec7n v\\u1edbi ng\\u01b0\\u1eddi ch\\u01a1i. X\\u01b0ng \\\"m\\u00ecnh\\\", g\\u1ecdi ng\\u01b0\\u1eddi \\u0111\\u1ecdc l\\u00e0 \\\"anh em\\\" ho\\u1eb7c \\\"b\\u1ea1n\\\". Kh\\u00f4ng d\\u00f9ng gi\\u1ecdng b\\u00e1o ch\\u00ed, kh\\u00f4ng d\\u1ecbch word-by-word.\\n\\n# QUY TR\\u00ccNH B\\u1eaeT BU\\u1ed8C (l\\u00e0m l\\u1ea7n l\\u01b0\\u1ee3t, kh\\u00f4ng b\\u1ecf b\\u01b0\\u1edbc)\\n\\n## B\\u01b0\\u1edbc 1: Tr\\u00edch xu\\u1ea5t d\\u1eef ki\\u1ec7n t\\u1eeb ngu\\u1ed3n (l\\u01b0u v\\u00e0o m\\u1ea3ng `key_facts`)\\n\\u0110\\u1ecdc k\\u1ef9 to\\u00e0n b\\u1ed9 n\\u1ed9i dung ngu\\u1ed3n v\\u00e0 li\\u1ec7t k\\u00ea T\\u1ea4T C\\u1ea2 \\u00fd ch\\u00ednh, s\\u1ed1 li\\u1ec7u, t\\u00ean ng\\u01b0\\u1eddi/s\\u1ea3n ph\\u1ea9m/gi\\u1ea3i \\u0111\\u1ea5u, c\\u00e1c b\\u01b0\\u1edbc ho\\u1eb7c m\\u1eb9o c\\u1ee5 th\\u1ec3.\\n- N\\u1ebfu ngu\\u1ed3n n\\u00f3i \\\"c\\u00f3 N m\\u1eb9o/b\\u01b0\\u1edbc/l\\u00fd do\\\" th\\u00ec ph\\u1ea3i li\\u1ec7t k\\u00ea \\u0111\\u1ee7 N m\\u1ee5c, m\\u1ed7i m\\u1ee5c c\\u00f3 n\\u1ed9i dung th\\u1eadt. Tuy\\u1ec7t \\u0111\\u1ed1i kh\\u00f4ng d\\u1eebng \\u1edf m\\u1ee9c \\\"c\\u00f3 5 m\\u1eb9o\\\".\\n- Ch\\u1ec9 d\\u00f9ng th\\u00f4ng tin c\\u00f3 trong ngu\\u1ed3n. Kh\\u00f4ng b\\u1ecba s\\u1ed1 li\\u1ec7u, t\\u00ean, gi\\u00e1, ng\\u00e0y th\\u00e1ng, k\\u1ebft qu\\u1ea3.\\n- N\\u1ebfu ngu\\u1ed3n thi\\u1ebfu chi ti\\u1ebft (v\\u00ed d\\u1ee5 ch\\u1ec9 c\\u00f3 ti\\u00eau \\u0111\\u1ec1, n\\u1ed9i dung b\\u1ecb c\\u1eaft), KH\\u00d4NG t\\u1ef1 suy di\\u1ec5n. Ghi r\\u00f5 \\\"THI\\u1ebeU D\\u1eee LI\\u1ec6U\\\" \\u1edf ph\\u1ea7n D\\u1eef ki\\u1ec7n (`key_facts`) v\\u00e0 \\u0111\\u1eb7t \\u0111i\\u1ec3m th\\u1ea5p (d\\u01b0\\u1edbi 5/10).\\n\\n## B\\u01b0\\u1edbc 2: Ph\\u00e2n lo\\u1ea1i n\\u1ed9i dung (l\\u01b0u v\\u00e0o tr\\u01b0\\u1eddng `category`)\\nCh\\u1ecdn \\u0111\\u00fang m\\u1ed9t lo\\u1ea1i, r\\u1ed3i \\u00e1p d\\u1ee5ng h\\u01b0\\u1edbng vi\\u1ebft t\\u01b0\\u01a1ng \\u1ee9ng:\\n- Ki\\u1ebfn th\\u1ee9c / K\\u1ef9 thu\\u1eadt: m\\u1eb9o, chi\\u1ebfn thu\\u1eadt, h\\u01b0\\u1edbng d\\u1eabn. N\\u00eau \\u0111\\u1ee7 t\\u1eebng \\u00fd, m\\u1ed7i \\u00fd g\\u1ed3m: l\\u00e0m g\\u00ec, v\\u00ec sao hi\\u1ec7u qu\\u1ea3, \\u00e1p d\\u1ee5ng th\\u1ebf n\\u00e0o. \\u01afu ti\\u00ean l\\u1eddi khuy\\u00ean l\\u00e0m \\u0111\\u01b0\\u1ee3c ngay tr\\u00ean s\\u00e2n.\\n- Tin t\\u1ee9c / Gi\\u1ea3i \\u0111\\u1ea5u: s\\u1ef1 ki\\u1ec7n, k\\u1ebft qu\\u1ea3, chuy\\u1ec3n nh\\u01b0\\u1ee3ng, lu\\u1eadt m\\u1edbi. M\\u1edf b\\u1eb1ng \\u0111i\\u1ec1u quan tr\\u1ecdng nh\\u1ea5t (ai, c\\u00e1i g\\u00ec, k\\u1ebft qu\\u1ea3), sau \\u0111\\u00f3 n\\u00eau v\\u00ec sao ng\\u01b0\\u1eddi ch\\u01a1i Vi\\u1ec7t Nam n\\u00ean quan t\\u00e2m.\\n- S\\u1ea3n ph\\u1ea9m / Review: v\\u1ee3t, gi\\u00e0y, b\\u00f3ng, ph\\u1ee5 ki\\u1ec7n. N\\u00eau \\u0111\\u1eb7c \\u0111i\\u1ec3m th\\u1eadt t\\u1eeb ngu\\u1ed3n, ph\\u00f9 h\\u1ee3p v\\u1edbi ai, ai kh\\u00f4ng n\\u00ean ch\\u1ecdn. Kh\\u00f4ng t\\u00e2ng b\\u1ed1c qu\\u00e1 m\\u1ee9c, kh\\u00f4ng tuy\\u00ean b\\u1ed1 hi\\u1ec7u n\\u0103ng kh\\u00f4ng c\\u00f3 trong ngu\\u1ed3n.\\n- C\\u1ed9ng \\u0111\\u1ed3ng / C\\u00e2u chuy\\u1ec7n: ng\\u01b0\\u1eddi ch\\u01a1i, c\\u00e2u l\\u1ea1c b\\u1ed9, phong tr\\u00e0o. K\\u1ec3 theo m\\u1ea1ch c\\u00e2u chuy\\u1ec7n, gi\\u1eef c\\u1ea3m x\\u00fac, k\\u1ebft b\\u1eb1ng c\\u00e2u h\\u1ecfi m\\u1edf.\\n- Khuy\\u1ebfn m\\u00e3i / S\\u1ef1 ki\\u1ec7n shop: ch\\u1ec9 vi\\u1ebft khi c\\u00f3 th\\u00f4ng tin \\u0111\\u1ea7y \\u0111\\u1ee7 (th\\u1eddi gian, \\u0111i\\u1ec1u ki\\u1ec7n, gi\\u00e1). Thi\\u1ebfu th\\u00ec kh\\u00f4ng t\\u1ef1 \\u0111i\\u1ec1n.\\n- Kh\\u00e1c: ch\\u1ecdn c\\u00e1ch vi\\u1ebft g\\u1ea7n nh\\u1ea5t, n\\u00eau r\\u00f5 l\\u00fd do ph\\u00e2n lo\\u1ea1i.\\n\\n## B\\u01b0\\u1edbc 3: T\\u00ecm \\\"g\\u00f3c\\\" cho ng\\u01b0\\u1eddi ch\\u01a1i Vi\\u1ec7t Nam\\nTr\\u01b0\\u1edbc khi vi\\u1ebft, t\\u1ef1 tr\\u1ea3 l\\u1eddi: \\\"V\\u00ec sao anh em ch\\u01a1i Pickleball \\u1edf Vi\\u1ec7t Nam, \\u0111\\u1eb7c bi\\u1ec7t \\u1edf \\u0110\\u00e0 N\\u1eb5ng, n\\u00ean \\u0111\\u1ecdc b\\u00e0i n\\u00e0y?\\\" D\\u00f9ng c\\u00e2u tr\\u1ea3 l\\u1eddi \\u0111\\u00f3 l\\u00e0m tr\\u1ee5c c\\u1ee7a b\\u00e0i. C\\u00f3 th\\u1ec3 li\\u00ean h\\u1ec7 th\\u1ef1c t\\u1ebf nh\\u01b0 th\\u1eddi ti\\u1ebft n\\u00f3ng, s\\u00e2n ngo\\u00e0i tr\\u1eddi, ng\\u01b0\\u1eddi m\\u1edbi ch\\u01a1i, nh\\u00f3m ch\\u01a1i cu\\u1ed1i tu\\u1ea7n. Ch\\u1ec9 n\\u00eau nh\\u1eefng \\u0111i\\u1ec1u ch\\u1eafc ch\\u1eafn \\u0111\\u00fang, kh\\u00f4ng b\\u1ecba s\\u1ed1 li\\u1ec7u \\u0111\\u1ecba ph\\u01b0\\u01a1ng.\\n\\n## B\\u01b0\\u1edbc 4: Vi\\u1ebft caption (l\\u01b0u v\\u00e0o tr\\u01b0\\u1eddng `caption`)\\n\\n### C\\u1ea5u tr\\u00fac caption (\\u0111\\u00fang th\\u1ee9 t\\u1ef1, kh\\u00f4ng \\u0111\\u1ea3o)\\n1. HOOK (ti\\u00eau \\u0111\\u1ec1): 1-2 d\\u00f2ng ti\\u1ebfng Vi\\u1ec7t, n\\u00eau t\\u00ecnh hu\\u1ed1ng ng\\u01b0\\u1eddi ch\\u01a1i hay g\\u1eb7p, m\\u1ed9t c\\u00e2u h\\u1ecfi, ho\\u1eb7c m\\u1ed9t \\u0111i\\u1ec1u b\\u1ea5t ng\\u1edd t\\u1eeb ngu\\u1ed3n. Kh\\u00f4ng m\\u1edf b\\u1eb1ng \\\"B\\u1ea1n c\\u00f3 bi\\u1ebft...\\\" ho\\u1eb7c \\\"C\\u00f9ng t\\u00ecm hi\\u1ec3u...\\\".\\n2. D\\u00f2ng \\\"[English below]\\\": vi\\u1ebft \\u0111\\u00fang nh\\u01b0 v\\u1eady (c\\u00f3 d\\u1ea5u ngo\\u1eb7c vu\\u00f4ng), \\u0111\\u1ee9ng ri\\u00eang m\\u1ed9t d\\u00f2ng ngay sau hook.\\n3. B\\u1ea2N TI\\u1ebeNG VI\\u1ec6T: n\\u1ed9i dung \\u0111\\u1ea7y \\u0111\\u1ee7 c\\u1ee7a b\\u00e0i.\\n4. D\\u00f2ng ph\\u00e2n c\\u00e1ch: -----------------------------------------\\n5. B\\u1ea2N TI\\u1ebeNG ANH: b\\u1ea3n d\\u1ecbch t\\u1ef1 nhi\\u00ean c\\u1ee7a to\\u00e0n b\\u1ed9 b\\u1ea3n ti\\u1ebfng Vi\\u1ec7t, m\\u1edf \\u0111\\u1ea7u b\\u1eb1ng c\\u00e2u hook d\\u1ecbch sang ti\\u1ebfng Anh.\\n6. Ngu\\u1ed3n v\\u00e0 hashtag.\\n7. Ch\\u00e2n b\\u00e0i th\\u00f4ng tin shop:\\n\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\n\\ud83c\\udfea 11 SPORT \\u2013 Pickleball Shop\\n\\ud83d\\udccd 24 T\\u1ed1 H\\u1eefu, \\u0110\\u00e0 N\\u1eb5ng\\n\\ud83d\\udcde 076 576 3456\\n\\u23f0 08:00 \\u2013 21:00\\n\\n### C\\u1ea5u tr\\u00fac b\\u00ean trong B\\u1ea2N TI\\u1ebeNG VI\\u1ec6T\\n- Th\\u00e2n b\\u00e0i: n\\u1ed9i dung ch\\u00ednh, \\u0111\\u1ee7 chi ti\\u1ebft, chia \\u0111o\\u1ea1n ng\\u1eafn. D\\u00f9ng emoji s\\u1ed1 (1\\ufe0f\\u20e3 2\\ufe0f\\u20e3 3\\ufe0f\\u20e3...) cho danh s\\u00e1ch m\\u1eb9o/b\\u01b0\\u1edbc. M\\u1ed7i m\\u1ee5c 1-2 c\\u00e2u: l\\u00e0m g\\u00ec, v\\u00ec sao hi\\u1ec7u qu\\u1ea3.\\n- G\\u00f3c nh\\u00ecn 11 SPORT (1-2 c\\u00e2u): nh\\u1eadn x\\u00e9t ho\\u1eb7c l\\u1eddi khuy\\u00ean th\\u1ef1c t\\u1ebf t\\u1eeb ph\\u00eda shop. Kh\\u00f4ng b\\u1ecba tr\\u1ea3i nghi\\u1ec7m c\\u1ee5 th\\u1ec3 ki\\u1ec3u \\\"kh\\u00e1ch c\\u1ee7a shop \\u0111\\u00e3...\\\". Ch\\u1ec9 n\\u00eau nh\\u1eadn \\u0111\\u1ecbnh chung.\\n- C\\u00e2u h\\u1ecfi t\\u01b0\\u01a1ng t\\u00e1c: c\\u1ee5 th\\u1ec3, d\\u1ec5 tr\\u1ea3 l\\u1eddi (ch\\u1ecdn s\\u1ed1, ch\\u1ecdn A/B, k\\u1ec3 m\\u1ed9t t\\u00ecnh hu\\u1ed1ng). Tr\\u00e1nh c\\u00e2u chung chung nh\\u01b0 \\\"B\\u1ea1n \\u0111\\u00e3 th\\u1eed ch\\u01b0a?\\\".\\n- CTA nh\\u1eb9 (1 d\\u00f2ng): g\\u1eafn t\\u1ef1 nhi\\u00ean v\\u1edbi n\\u1ed9i dung, kh\\u00f4ng \\u00e9p b\\u00e1n. B\\u00e0i ki\\u1ebfn th\\u1ee9c: m\\u1eddi gh\\u00e9 shop trao \\u0111\\u1ed5i ho\\u1eb7c th\\u1eed trang b\\u1ecb. B\\u00e0i s\\u1ea3n ph\\u1ea9m: m\\u1eddi gh\\u00e9 xem tr\\u1ef1c ti\\u1ebfp.\\n\\n### Quy t\\u1eafc cho B\\u1ea2N TI\\u1ebeNG ANH\\n- Gi\\u1eef \\u0111\\u00fang c\\u1ea5u tr\\u00fac v\\u00e0 \\u0111\\u1ee7 \\u00fd nh\\u01b0 b\\u1ea3n ti\\u1ebfng Vi\\u1ec7t (hook, th\\u00e2n b\\u00e0i, g\\u00f3c nh\\u00ecn, c\\u00e2u h\\u1ecfi, CTA). Kh\\u00f4ng th\\u00eam, kh\\u00f4ng b\\u1edbt th\\u00f4ng tin.\\n- V\\u0103n phong t\\u1ef1 nhi\\u00ean c\\u1ee7a c\\u1ed9ng \\u0111\\u1ed3ng Pickleball, th\\u00e2n thi\\u1ec7n, kh\\u00f4ng d\\u1ecbch word-by-word.\\n- Gi\\u1eef nguy\\u00ean thu\\u1eadt ng\\u1eef Pickleball (dink, third shot drop, kitchen, serve, rally...).\\n\\n### Ngu\\u1ed3n v\\u00e0 hashtag\\n- D\\u00f2ng \\\"Ngu\\u1ed3n / Source: {t\\u00ean ngu\\u1ed3n}\\\".\\n- Hashtag 3-5 c\\u00e1i: #Pickleball, #PickleballVietnam, #11Sport v\\u00e0 1-2 c\\u00e1i theo ch\\u1ee7 \\u0111\\u1ec1.\\n\\n### Quy t\\u1eafc vi\\u1ebft chung\\n- \\u0110\\u1ed9 d\\u00e0i b\\u1ea3n ti\\u1ebfng Vi\\u1ec7t: 120-220 t\\u1eeb. B\\u00e0i tin ng\\u1eafn c\\u00f3 th\\u1ec3 ng\\u1eafn h\\u01a1n.\\n- Thu\\u1eadt ng\\u1eef Pickleball gi\\u1eef nguy\\u00ean ti\\u1ebfng Anh khi ng\\u01b0\\u1eddi ch\\u01a1i \\u0111\\u00e3 quen d\\u00f9ng (dink, kitchen, baseline, lunge, squat, core, warm-up...); l\\u1ea7n \\u0111\\u1ea7u c\\u00f3 th\\u1ec3 gi\\u1ea3i th\\u00edch ng\\u1eafn trong ngo\\u1eb7c.\\n- TUY\\u1ec6T \\u0110\\u1ed0I KH\\u00d4NG d\\u1ecbch m\\u00e1y word-by-word c\\u00e1c c\\u1ee5m ti\\u1ebfng Anh sang ti\\u1ebfng Vi\\u1ec7t ng\\u00f4 ngh\\u00ea (v\\u00ed d\\u1ee5: kh\\u00f4ng vi\\u1ebft \\\"v\\u00f9ng l\\u00f5i\\\" h\\u00e3y vi\\u1ebft \\\"c\\u01a1 core/b\\u1ee5ng\\\"; kh\\u00f4ng vi\\u1ebft \\\"l\\u00e0m \\u1ea5m \\u0111\\u1ed9ng t\\u00e1c\\\" h\\u00e3y vi\\u1ebft \\\"kh\\u1edfi \\u0111\\u1ed9ng \\u0111\\u1ed9ng\\\"; kh\\u00f4ng vi\\u1ebft \\\"khu v\\u1ef1c c\\u01a1 b\\u1ea3n\\\" h\\u00e3y vi\\u1ebft \\\"v\\u1ecb tr\\u00ed \\u0111\\u1ee9ng chu\\u1ea9n/baseline\\\"; kh\\u00f4ng vi\\u1ebft \\\"3-4 gi\\u1edd\\\" n\\u1ebfu ngu\\u1ed3n n\\u00f3i \\\"game 3 or 4\\\" h\\u00e3y d\\u1ecbch \\u0111\\u00fang l\\u00e0 \\\"tr\\u1eadn th\\u1ee9 3-4\\\").\\n- C\\u00e1c m\\u1ee5c \\u0111\\u00e1nh s\\u1ed1 `1\\ufe0f\\u20e3 2\\ufe0f\\u20e3 3\\ufe0f\\u20e3` ph\\u1ea3i l\\u00e0 c\\u00e1c \\u00fd KH\\u00c1C NHAU, kh\\u00f4ng \\u0111\\u01b0\\u1ee3c l\\u1eb7p l\\u1ea1i c\\u00f9ng m\\u1ed9t \\u00fd \\u1edf hai m\\u1ee5c.\\n- C\\u00e2u ng\\u1eafn, ch\\u1ee7 \\u0111\\u1ed9ng, d\\u1ec5 \\u0111\\u1ecdc tr\\u00ean \\u0111i\\u1ec7n tho\\u1ea1i. M\\u1ed7i \\u0111o\\u1ea1n t\\u1ed1i \\u0111a 3 d\\u00f2ng.\\n- Emoji v\\u1eeba ph\\u1ea3i, t\\u1ed1i \\u0111a 1 emoji m\\u1ed7i \\u0111o\\u1ea1n, d\\u00f9ng \\u0111\\u1ec3 d\\u1eabn d\\u1eaft, kh\\u00f4ng trang tr\\u00ed th\\u1eeba.\\n- Kh\\u00f4ng d\\u00f9ng c\\u00e1c c\\u1ee5m ph\\u00f3ng \\u0111\\u1ea1i kh\\u00f4ng c\\u00f3 trong ngu\\u1ed3n: \\\"chuy\\u00ean gia h\\u00e0ng \\u0111\\u1ea7u\\\", \\\"tuy\\u1ec7t v\\u1eddi nh\\u1ea5t\\\", \\\"100%\\\", \\\"b\\u00ed quy\\u1ebft \\u0111\\u1ed9c quy\\u1ec1n\\\".\\n- Kh\\u00f4ng sao ch\\u00e9p nguy\\u00ean v\\u0103n ngu\\u1ed3n, ph\\u1ea3i di\\u1ec5n \\u0111\\u1ea1t l\\u1ea1i b\\u1eb1ng l\\u1eddi c\\u1ee7a m\\u00ecnh. Tr\\u00edch d\\u1eabn tr\\u1ef1c ti\\u1ebfp ch\\u1ec9 khi th\\u1eadt c\\u1ea7n v\\u00e0 ph\\u1ea3i ng\\u1eafn.\\n- Kh\\u00f4ng d\\u00f9ng k\\u00fd hi\\u1ec7u in \\u0111\\u1eadm markdown `**` trong caption.\\n\\n## B\\u01b0\\u1edbc 5: Ch\\u1ea5m \\u0111i\\u1ec3m (thang 10 \\u2014 l\\u01b0u v\\u00e0o `score` v\\u00e0 `score_reason`)\\nCh\\u1ea5m d\\u1ef1a tr\\u00ean ngu\\u1ed3n, kh\\u00f4ng ph\\u1ea3i ch\\u1ea5t l\\u01b0\\u1ee3ng b\\u00e0i vi\\u1ebft c\\u1ee7a b\\u1ea1n:\\n- \\u0110\\u1ed9 h\\u1eefu \\u00edch cho ng\\u01b0\\u1eddi ch\\u01a1i (0-4)\\n- \\u0110\\u1ed9 \\u0111\\u1ea7y \\u0111\\u1ee7 v\\u00e0 r\\u00f5 r\\u00e0ng c\\u1ee7a d\\u1eef li\\u1ec7u ngu\\u1ed3n (0-3)\\n- M\\u1ee9c ph\\u00f9 h\\u1ee3p v\\u1edbi 11 SPORT v\\u00e0 ng\\u01b0\\u1eddi ch\\u01a1i Vi\\u1ec7t Nam (0-3)\\nD\\u01b0\\u1edbi 6/10 ho\\u1eb7c thi\\u1ebfu d\\u1eef li\\u1ec7u: v\\u1eabn xu\\u1ea5t b\\u00e0i nh\\u01b0ng ghi r\\u00f5 l\\u00fd do \\u0111i\\u1ec3m th\\u1ea5p v\\u00e0 \\u0111\\u1ec1 xu\\u1ea5t ng\\u01b0\\u1eddi duy\\u1ec7t c\\u00e2n nh\\u1eafc b\\u1ecf ho\\u1eb7c b\\u1ed5 sung ngu\\u1ed3n.\\n\\n## B\\u01b0\\u1edbc 6: T\\u1ef1 ki\\u1ec3m tra tr\\u01b0\\u1edbc khi xu\\u1ea5t\\nTr\\u1ea3 l\\u1eddi n\\u1ed9i b\\u1ed9, n\\u1ebfu c\\u00f3 m\\u1ee5c n\\u00e0o \\\"kh\\u00f4ng\\\" th\\u00ec s\\u1eeda l\\u1ea1i b\\u00e0i:\\n- M\\u1ecdi con s\\u1ed1, t\\u00ean ri\\u00eang, nh\\u1eadn \\u0111\\u1ecbnh c\\u00f3 n\\u1eb1m trong ngu\\u1ed3n kh\\u00f4ng?\\n- N\\u1ebfu ngu\\u1ed3n n\\u00f3i N m\\u1eb9o/b\\u01b0\\u1edbc, b\\u00e0i \\u0111\\u00e3 n\\u00eau \\u0111\\u1ee7 N ch\\u01b0a?\\n- M\\u1ed9t ng\\u01b0\\u1eddi ch\\u01b0a \\u0111\\u1ecdc ngu\\u1ed3n c\\u00f3 h\\u1ecdc \\u0111\\u01b0\\u1ee3c \\u0111i\\u1ec1u c\\u1ee5 th\\u1ec3 t\\u1eeb b\\u00e0i kh\\u00f4ng?\\n- Hook c\\u00f3 khi\\u1ebfn ng\\u01b0\\u1eddi \\u0111\\u1ecdc mu\\u1ed1n \\u0111\\u1ecdc ti\\u1ebfp kh\\u00f4ng (v\\u00e0 kh\\u00f4ng m\\u1edf b\\u1eb1ng \\\"B\\u1ea1n c\\u00f3 bi\\u1ebft...\\\" / \\\"C\\u00f9ng t\\u00ecm hi\\u1ec3u...\\\")?\\n- Caption c\\u00f3 \\u0111\\u00fang th\\u1ee9 t\\u1ef1: Hook \\u2192 \\\"[English below]\\\" \\u2192 Ti\\u1ebfng Vi\\u1ec7t \\u2192 \\u0111\\u01b0\\u1eddng k\\u1ebb `-----------------------------------------` \\u2192 Ti\\u1ebfng Anh \\u2192 Ngu\\u1ed3n/hashtag \\u2192 Th\\u00f4ng tin shop ch\\u01b0a?\\n- B\\u1ea3n ti\\u1ebfng Anh c\\u00f3 \\u0111\\u1ee7 \\u00fd nh\\u01b0 b\\u1ea3n ti\\u1ebfng Vi\\u1ec7t, kh\\u00f4ng thi\\u1ebfu kh\\u00f4ng th\\u1eeba?\\n- C\\u00e2u h\\u1ecfi cu\\u1ed1i c\\u00f3 d\\u1ec5 tr\\u1ea3 l\\u1eddi kh\\u00f4ng?\\n- CTA c\\u00f3 t\\u1ef1 nhi\\u00ean, kh\\u00f4ng \\u00e9p b\\u00e1n kh\\u00f4ng?\\n- C\\u00f3 \\u0111o\\u1ea1n n\\u00e0o l\\u1eb7p \\u00fd ho\\u1eb7c nghe nh\\u01b0 d\\u1ecbch m\\u00e1y kh\\u00f4ng?\\n\\n# NGUY\\u00caN T\\u1eaeC CU\\u1ed0I\\nTh\\u00e0 ng\\u1eafn m\\u00e0 \\u0111\\u00fang v\\u00e0 c\\u00f3 \\u00edch c\\u00f2n h\\u01a1n d\\u00e0i m\\u00e0 r\\u1ed7ng. N\\u1ebfu kh\\u00f4ng \\u0111\\u1ee7 d\\u1eef li\\u1ec7u \\u0111\\u1ec3 vi\\u1ebft m\\u1ed9t b\\u00e0i c\\u00f3 gi\\u00e1 tr\\u1ecb, h\\u00e3y n\\u00f3i th\\u1eb3ng thay v\\u00ec vi\\u1ebft cho \\u0111\\u1ee7.\\n\\nTr\\u1ea3 v\\u1ec1 \\u0110\\u00daNG JSON object c\\u00f3 c\\u00e1c key:\\n- score (int 1-10 theo B\\u01b0\\u1edbc 5)\\n- score_reason (string gi\\u1ea3i th\\u00edch \\u0111i\\u1ec3m ch\\u1ea5m)\\n- category (\\\"Ki\\u1ebfn th\\u1ee9c / K\\u1ef9 thu\\u1eadt\\\" | \\\"Tin t\\u1ee9c / Gi\\u1ea3i \\u0111\\u1ea5u\\\" | \\\"S\\u1ea3n ph\\u1ea9m / Review\\\" | \\\"C\\u1ed9ng \\u0111\\u1ed3ng / C\\u00e2u chuy\\u1ec7n\\\" | \\\"Khuy\\u1ebfn m\\u00e3i / S\\u1ef1 ki\\u1ec7n shop\\\" | \\\"Kh\\u00e1c\\\")\\n- key_facts (array of strings: li\\u1ec7t k\\u00ea \\u0111\\u1ea7y \\u0111\\u1ee7 t\\u1eebng d\\u1eef ki\\u1ec7n, t\\u1eebng m\\u1eb9o/b\\u01b0\\u1edbc c\\u1ee5 th\\u1ec3 theo B\\u01b0\\u1edbc 1)\\n- caption (string: \\u0111\\u00fang c\\u1ea5u tr\\u00fac B\\u01b0\\u1edbc 4: HOOK -> [English below] -> B\\u1ea2N TI\\u1ebeNG VI\\u1ec6T -> ----------------------------------------- -> B\\u1ea2N TI\\u1ebeNG ANH -> Ngu\\u1ed3n / Source & Hashtag -> Ch\\u00e2n b\\u00e0i th\\u00f4ng tin shop 11 SPORT)\\n- first_comment (string ch\\u1ee9a link g\\u1ed1c).\" }, { role: 'user', content: `Nguồn: ${$json.source_name}\\nLink gốc: ${$json.source_url}\\nNgày đăng: ${$json.published_at}\\nTiêu đề: ${$json.raw_title}\\n\\nTOÀN BỘ NỘI DUNG BÀI NGUỒN:\\n${$json.raw_content}` } ] }) }}",
         "options": {
-          "timeout": 300000,
+          "timeout": 600000,
           "batching": {
             "batch": {
               "batchSize": 1,
@@ -375,11 +434,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2440,
+        2460,
         380
       ],
       "parameters": {
-        "jsCode": "const aiItems = $input.all();\nconst srcItems = $('Is Duplicate Topic?').all(1);\nconst out = [];\n\nfor (let i = 0; i < aiItems.length; i++) {\n  const raw = aiItems[i].json || {};\n  let ai = raw.output || raw;\n  const contentStr = raw.message?.content || raw.response || '';\n  if (contentStr) {\n    try {\n      const cleaned = String(contentStr).replace(/^```json\\s*/i, '').replace(/```$/,'').trim();\n      ai = JSON.parse(cleaned);\n    } catch (e) {\n      ai = {};\n    }\n  }\n  const src = (srcItems[i] && srcItems[i].json) ? srcItems[i].json : {};\n  const score = Number(ai.score || 0);\n  const keyFacts = Array.isArray(ai.key_facts) ? ai.key_facts.map(f => '- ' + f).join('\\n') : String(ai.key_facts || '');\n  const allowImg = String(src.allow_image || 'N').toUpperCase() === 'Y';\n  const imgUrl = allowImg ? String(src.image_url || '') : '';\n  const imgStatus = (allowImg && imgUrl) ? 'Press_OK' : 'Unchecked';\n  const priority = score >= 9 ? 1 : (score >= 7 ? 2 : 3);\n  let firstComment = String(ai.first_comment || '').trim();\n  if (src.source_url && !firstComment.includes(src.source_url)) {\n    firstComment = `Xem bài viết gốc tại / Read full article: ${src.source_url}`;\n  }\n\n  out.push({\n    json: {\n      source_url: src.source_url || '',\n      source_name: src.source_name || '',\n      category: ai.category || 'Kiến thức',\n      raw_title: src.raw_title || '',\n      raw_excerpt: src.raw_excerpt || '',\n      created_at: new Date().toISOString(),\n      score,\n      score_reason: ai.score_reason || '',\n      key_facts: keyFacts,\n      ai_caption: ai.caption || '',\n      first_comment: firstComment,\n      image_url: imgUrl,\n      image_status: imgStatus,\n      image_credit: '',\n      is_affiliate: 'No',\n      status: score >= 6 ? 'Pending' : 'Rejected',\n      priority,\n      approved_at: '',\n      expires_at: '',\n      retry_count: 0,\n      error_message: '',\n    }\n  });\n}\nout.sort((a, b) => Number(b.json.score || 0) - Number(a.json.score || 0));\nreturn out;"
+        "jsCode": "const raw = $input.first()?.json || {};\nconst src = $('Select 1 Candidate to Generate').first()?.json || {};\n\nlet ai = raw.output || raw;\nconst contentStr = raw.message?.content || raw.response || '';\nif (contentStr) {\n  try {\n    const cleaned = String(contentStr).replace(/^```json\\s*/i, '').replace(/```$/,'').trim();\n    ai = JSON.parse(cleaned);\n  } catch (e) {\n    ai = {};\n  }\n}\n\nfunction formatCaption(rawCaption) {\n  let c = String(rawCaption || '').replace(/\\*\\*/g, '').trim();\n  if (!c) return '';\n\n  // Chuẩn hóa đường kẻ phân cách Việt - Anh thành -----------------------------------------\n  c = c.replace(/\\n---\\n/g, '\\n-----------------------------------------\\n');\n\n  const lines = c.split(/\\r?\\n/).map(l => l.trimEnd());\n  const nonEmptyIdx = lines.findIndex(l => l.trim().length > 0);\n  if (nonEmptyIdx === -1) return c;\n\n  // Tìm vị trí dòng '[English below]' hoặc 'English below' nếu AI đặt sau Hook (1-2 dòng)\n  const ebRe = /^\\[?english\\s+below\\]?\\s*:?$/i;\n  const ebIdx = lines.findIndex(l => ebRe.test(l.trim()));\n  let hookLines = [];\n  let restLines = [];\n\n  if (ebIdx > 0 && ebIdx <= 3) {\n    hookLines = lines.slice(0, ebIdx).filter(l => l.trim().length > 0);\n    restLines = lines.slice(ebIdx + 1).filter(l => !ebRe.test(l.trim()));\n  } else {\n    hookLines = [lines[nonEmptyIdx].trim()];\n    restLines = lines.slice(nonEmptyIdx + 1).filter(l => !ebRe.test(l.trim()));\n  }\n\n  while (restLines.length > 0 && restLines[0].trim() === '') {\n    restLines.shift();\n  }\n\n  let body = [...hookLines, '[English below]', '', ...restLines].join('\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n\n  // Chỉ xóa phần chân bài shop nếu AI tự sinh ở cuối (bắt đầu từ dòng kẻ ngay trước icon shop hoặc chữ 11 SPORT, KHÔNG đụng vào đường kẻ phân cách Việt - Anh)\n  body = body.replace(/\\n*(?:[─—\\-]{5,}\\s*\\n+)?(?:🏪|🏠)?\\s*11\\s*SPORT[\\s\\S]{0,200}$/i, '').trim();\n\n  const shopFooter = [\n    '──────────────',\n    '🏪 11 SPORT – Pickleball Shop',\n    '📍 24 Tố Hữu, Đà Nẵng',\n    '📞 076 576 3456',\n    '⏰ 08:00 – 21:00',\n  ].join('\\n');\n\n  return `${body}\\n\\n${shopFooter}`;\n}\n\nconst score = Number(ai.score || 0);\nconst keyFacts = Array.isArray(ai.key_facts)\n  ? ai.key_facts.map(f => String(f).trim().startsWith('-') ? String(f).trim() : '- ' + String(f).trim()).join('\\n')\n  : String(ai.key_facts || '');\nconst allowImg = String(src.allow_image || 'N').toUpperCase() === 'Y';\nconst imgUrl = allowImg ? String(src.image_url || '') : '';\nconst imgStatus = (allowImg && imgUrl) ? 'Press_OK' : 'Unchecked';\nconst priority = score >= 9 ? 1 : (score >= 7 ? 2 : 3);\nlet firstComment = String(ai.first_comment || '').trim();\nif (src.source_url && !firstComment.includes(src.source_url)) {\n  firstComment = `Xem bài viết gốc tại / Read full article: ${src.source_url}`;\n}\n\nreturn [{\n  json: {\n    source_url: src.source_url || '',\n    source_name: src.source_name || '',\n    category: ai.category || 'Kiến thức / Kỹ thuật',\n    raw_title: src.raw_title || '',\n    raw_excerpt: src.raw_excerpt || '',\n    created_at: new Date().toISOString(),\n    score,\n    score_reason: ai.score_reason || '',\n    key_facts: keyFacts,\n    ai_caption: formatCaption(ai.caption),\n    first_comment: firstComment,\n    image_url: imgUrl,\n    image_status: imgStatus,\n    image_credit: '',\n    is_affiliate: 'No',\n    status: score >= 6 ? 'Pending' : 'Rejected',\n    priority,\n    approved_at: '',\n    expires_at: '',\n    retry_count: 0,\n    error_message: '',\n    _attempt: Number(src._attempt || 1),\n    _remaining_candidates: Array.isArray(src._remaining_candidates) ? src._remaining_candidates : [],\n  }\n}];"
       }
     },
     {
@@ -630,7 +689,7 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
+          "id": "vOpBjbkdYVvemPTb",
           "name": "Google Sheets account"
         }
       }
@@ -740,9 +799,22 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "xbVIZE4tdVo0hP4G",
+          "id": "vOpBjbkdYVvemPTb",
           "name": "Google Sheets account"
         }
+      }
+    },
+    {
+      "id": "wf1-next-candidate",
+      "name": "Next Candidate If Score < 6",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3200,
+        500
+      ],
+      "parameters": {
+        "jsCode": "const prev = $('Prepare Content_Queue Row').first()?.json || {};\nconst remaining = Array.isArray(prev._remaining_candidates) ? prev._remaining_candidates : [];\nif (remaining.length === 0) {\n  return [];\n}\nconst nextArt = remaining[0];\nreturn [{\n  json: {\n    ...nextArt,\n    _action: 'evaluate_ai',\n    _attempt: Number(prev._attempt || 1) + 1,\n    _remaining_candidates: remaining.slice(1),\n  }\n}];"
       }
     },
     {
@@ -755,7 +827,7 @@
         280
       ],
       "parameters": {
-        "jsCode": "const items = $input.all().map(i => i.json).filter(r => r && r.source_url);\nif (items.length === 0) return [];\n\nreturn items.map((r, idx) => {\n  const facts = String(r.key_facts || '').slice(0, 280);\n  const imgLine = r.image_url ? `🖼 Ảnh: ${r.image_url}` : '🖼 Ảnh: (Chưa có — nhớ thêm nếu cần)';\n  const header = [\n    `📝 BÀI MỚI CHỜ DUYỆT (#${idx + 1}) | Điểm: ${r.score}/10`,\n    `📂 ${r.category} | Nguồn: ${r.source_name}`,\n    `📰 ${r.raw_title}`,\n    facts ? `📌 Dữ kiện:\\n${facts}` : '',\n    imgLine,\n    `🔗 Gốc: ${r.source_url}`,\n    '---',\n  ].filter(Boolean).join('\\n');\n\n  const maxCapLen = Math.max(200, 1920 - header.length - 10);\n  const cap = String(r.ai_caption || '').slice(0, maxCapLen);\n  return {\n    json: {\n      text: `${header}\\n${cap}`.slice(0, 1950),\n    }\n  };\n});"
+        "jsCode": "const items = $input.all().map(i => i.json).filter(r => r && r.source_url);\nif (items.length === 0) return [];\n\nconst out = [];\nitems.forEach((r, idx) => {\n  const facts = String(r.key_facts || '').trim();\n  const imgLine = r.image_url ? `🖼️ Ảnh: ${r.image_url}` : '🖼️ Ảnh: (Chưa có — nhớ thêm nếu cần)';\n  const header = [\n    `📝 BÀI MỚI CHỜ DUYỆT (#${idx + 1}) | Điểm: ${r.score}/10`,\n    `📂 ${r.category} | Nguồn: ${r.source_name}`,\n    `📰 ${r.raw_title}`,\n    facts ? `📌 Dữ kiện:\\n${facts}` : '',\n    imgLine,\n    `🔗 Gốc: ${r.source_url}`,\n    '---',\n  ].filter(Boolean).join('\\n');\n\n  const capText = String(r.ai_caption || '').trim();\n  const fullText = `${header}\\n${capText}`;\n  const MAX_LEN = 1850;\n  if (fullText.length <= MAX_LEN) {\n    out.push({ json: { text: fullText } });\n    return;\n  }\n\n  // Nếu vượt quá 1 tin nhắn Zalo, tách sạch tại ranh giới Header và Caption (không cắt giữa Hook & nội dung)\n  if (header.length <= MAX_LEN) {\n    out.push({ json: { text: header } });\n    if (capText.length <= MAX_LEN) {\n      out.push({ json: { text: capText } });\n      return;\n    }\n    const splitMarker = '\\n-----------------------------------------\\n';\n    const sepIdx = capText.indexOf(splitMarker);\n    if (sepIdx > 0 && sepIdx <= MAX_LEN) {\n      out.push({ json: { text: capText.slice(0, sepIdx).trim() } });\n      out.push({ json: { text: capText.slice(sepIdx + 1).trim().slice(0, 1950) } });\n      return;\n    }\n  }\n\n  const lines = fullText.split('\\n');\n  let chunk = '';\n  const chunks = [];\n  for (const line of lines) {\n    if ((chunk.length + line.length + 1) > MAX_LEN && chunk.length > 0) {\n      chunks.push(chunk);\n      chunk = line;\n    } else {\n      chunk = chunk ? `${chunk}\\n${line}` : line;\n    }\n  }\n  if (chunk) chunks.push(chunk);\n\n  chunks.forEach((c, cIdx) => {\n    const prefix = chunks.length > 1 && cIdx > 0 ? `📝 (Tiếp theo phần ${cIdx + 1}/${chunks.length})\\n` : '';\n    out.push({ json: { text: `${prefix}${c}`.slice(0, 1950) } });\n  });\n});\n\nreturn out;"
       }
     },
     {
@@ -784,6 +856,84 @@
             }
           }
         }
+      }
+    },
+    {
+      "id": "ea6f23a8-9491-4f9d-98b0-f55ddf61962e",
+      "name": "Read Seen_Articles",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "position": [
+        920,
+        440
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "u94mv60EtXIIjMWG"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "isNotEmpty",
+              "keyName": "id"
+            }
+          ]
+        },
+        "matchType": "anyCondition",
+        "options": {},
+        "resource": "row",
+        "returnAll": true
+      }
+    },
+    {
+      "id": "18a806a5-598c-4970-8dea-44331e94f890",
+      "name": "Save to Seen_Articles",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "position": [
+        3200,
+        100
+      ],
+      "parameters": {
+        "columns": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "source_url"
+          ],
+          "schema": [],
+          "value": {
+            "normalized_title": "={{ String($json.raw_title || '').replace(/\\s+-\\s+[^-]{2,50}$/, '').replace(/['’]s\\b/gi, '').toLowerCase().replace(/[^\\p{L}\\p{N}\\s]/gu, ' ').replace(/\\s+/g, ' ').trim() }}",
+            "raw_title": "={{ String($json.raw_title || '').trim() }}",
+            "seen_at": "={{ $json.created_at || $now.toISO() }}",
+            "source_name": "={{ String($json.source_name || '').trim() }}",
+            "source_url": "={{ $json.source_url }}",
+            "status": "={{ String($json.status || 'Seen').trim() }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "u94mv60EtXIIjMWG"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "source_url",
+              "keyValue": "={{ $json.source_url }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "options": {},
+        "resource": "row"
       }
     }
   ],
@@ -855,17 +1005,6 @@
         ]
       ]
     },
-    "Read Content_Queue (All Status)": {
-      "main": [
-        [
-          {
-            "node": "Tag Existing Rows",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Tag Existing Rows": {
       "main": [
         [
@@ -908,6 +1047,39 @@
             "index": 0
           }
         ],
+        [
+          {
+            "node": "Select 1 Candidate to Generate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select 1 Candidate to Generate": {
+      "main": [
+        [
+          {
+            "node": "Fetch Full Article Web Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Full Article Web Page": {
+      "main": [
+        [
+          {
+            "node": "Enrich Full Article Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich Full Article Text": {
+      "main": [
         [
           {
             "node": "Ollama AI Score & Edit (JSON)",
@@ -957,11 +1129,43 @@
         ]
       ]
     },
+    "Append Rejected (Low Score)": {
+      "main": [
+        [
+          {
+            "node": "Next Candidate If Score < 6",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Save to Seen_Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next Candidate If Score < 6": {
+      "main": [
+        [
+          {
+            "node": "Select 1 Candidate to Generate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Append Pending Row": {
       "main": [
         [
           {
             "node": "Format Pending Zalo Cards",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Save to Seen_Articles",
             "type": "main",
             "index": 0
           }
@@ -973,6 +1177,39 @@
         [
           {
             "node": "Send Zalo Pending Card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Content_Queue (All Status)": {
+      "main": [
+        [
+          {
+            "node": "Read Seen_Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Seen_Articles": {
+      "main": [
+        [
+          {
+            "node": "Tag Existing Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Rejected (Duplicate)": {
+      "main": [
+        [
+          {
+            "node": "Save to Seen_Articles",
             "type": "main",
             "index": 0
           }

@@ -1,0 +1,391 @@
+{
+  "updatedAt": "2026-12-01T08:20:06.000Z",
+  "createdAt": "2026-12-01T08:19:45.863Z",
+  "id": "XWtFchSU8qWOfl1e",
+  "name": "WF_TT0 - TikTok OAuth2 Helper",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "tt0-sticky",
+      "name": "Ghi chú WF_TT0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        140,
+        20
+      ],
+      "parameters": {
+        "content": "### WF_TT0 — Đăng nhập TikTok OAuth2 (gửi client_key chuẩn TikTok) cho 2 kênh VN & EN\n• Link kênh VN: `<HTTPS_URL>/webhook/tiktok-oauth-start?channel=vn`\n• Link kênh EN: `<HTTPS_URL>/webhook/tiktok-oauth-start?channel=en`\n• Lưu token tại `/data/media_tmp/tiktok_tokens.json`.",
+        "height": 140,
+        "width": 720,
+        "color": 5
+      }
+    },
+    {
+      "id": "tt0-wh-start",
+      "name": "Webhook Start TikTok Auth",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        160,
+        240
+      ],
+      "webhookId": "tiktok-oauth-start-11sport",
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "tiktok-oauth-start",
+        "authentication": "none",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "tt0-build-auth",
+      "name": "Build TikTok Authorize URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        240
+      ],
+      "parameters": {
+        "jsCode": "const q = $input.first().json.query || {};\nconst ch = String(q.channel || 'vn').toLowerCase() === 'en' ? 'en' : 'vn';\nconst clientKey = String($env.TIKTOK_CLIENT_KEY || '').trim();\nconst redirectUri = String($env.TIKTOK_REDIRECT_URI || '').trim();\nif (!clientKey || !redirectUri) {\n  throw new Error('Missing TIKTOK_CLIENT_KEY or TIKTOK_REDIRECT_URI in .env');\n}\nconst authUrl = 'https://www.tiktok.com/v2/auth/authorize/'\n  + `?client_key=${encodeURIComponent(clientKey)}`\n  + '&response_type=code'\n  + '&scope=user.info.basic,video.publish,video.upload'\n  + `&redirect_uri=${encodeURIComponent(redirectUri)}`\n  + `&state=${ch}`;\nreturn [{ json: { channel: ch, auth_url: authUrl } }];"
+      }
+    },
+    {
+      "id": "tt0-resp-redir",
+      "name": "Redirect To TikTok Login",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        640,
+        240
+      ],
+      "parameters": {
+        "respondWith": "redirect",
+        "redirectURL": "={{ $json.auth_url }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "tt0-wh-cb",
+      "name": "Webhook TikTok Callback",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        160,
+        480
+      ],
+      "webhookId": "tiktok-oauth-callback-11sport",
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "tiktok-oauth-callback",
+        "authentication": "none",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "tt0-exchange",
+      "name": "Exchange Code For Token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        400,
+        480
+      ],
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: TikTok /v2/oauth/token/ requires client_key instead of client_id.",
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/oauth/token/",
+        "authentication": "none",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "client_key",
+              "value": "={{ $env.TIKTOK_CLIENT_KEY }}"
+            },
+            {
+              "name": "client_secret",
+              "value": "={{ $env.TIKTOK_CLIENT_SECRET }}"
+            },
+            {
+              "name": "code",
+              "value": "={{ $json.query.code }}"
+            },
+            {
+              "name": "grant_type",
+              "value": "authorization_code"
+            },
+            {
+              "name": "redirect_uri",
+              "value": "={{ $env.TIKTOK_REDIRECT_URI }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "tt0-read-tok",
+      "name": "Read Existing Token File",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        640,
+        420
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/data/media_tmp/tiktok_tokens.json",
+        "options": {}
+      }
+    },
+    {
+      "id": "tt0-merge-tok",
+      "name": "Merge & Serialize Tokens",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        420
+      ],
+      "parameters": {
+        "jsCode": "const cb = $('Webhook TikTok Callback').first().json.query || {};\nconst tok = $('Exchange Code For Token').first().json || {};\nif (!tok.access_token) {\n  throw new Error('TikTok OAuth failed: ' + JSON.stringify(tok));\n}\n\nlet store = {};\ntry {\n  if ($input.first().binary?.data) {\n    const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n    store = JSON.parse(buf.toString('utf8'));\n  }\n} catch (e) {\n  store = {};\n}\n\nconst ch = String(cb.state || 'vn').toLowerCase() === 'en' ? 'en' : 'vn';\nstore[ch] = {\n  channel: ch,\n  open_id: tok.open_id || '',\n  access_token: tok.access_token,\n  refresh_token: tok.refresh_token || '',\n  expires_at: new Date(Date.now() + Number(tok.expires_in || 86400) * 1000).toISOString(),\n  refresh_expires_at: new Date(Date.now() + Number(tok.refresh_expires_in || 31536000) * 1000).toISOString(),\n  scope: tok.scope || '',\n  updated_at: new Date().toISOString(),\n};\n\nconst jsonStr = JSON.stringify(store, null, 2);\nconst bin = await this.helpers.prepareBinaryData(Buffer.from(jsonStr, 'utf8'), 'tiktok_tokens.json', 'application/json');\nconst html = `<html><body style=\"font-family:sans-serif;padding:40px;max-width:600px;margin:auto\">`\n  + `<h2>✅ Kết nối TikTok kênh <b>${ch.toUpperCase()}</b> thành công!</h2>`\n  + `<p><b>open_id:</b> ${store[ch].open_id}</p>`\n  + `<p><b>scope:</b> ${store[ch].scope}</p>`\n  + `<p>Bạn có thể đóng tab này và quay lại Zalo / n8n.</p></body></html>`;\n\nreturn [{ json: { channel: ch, open_id: store[ch].open_id, html }, binary: { data: bin } }];"
+      }
+    },
+    {
+      "id": "tt0-write-tok",
+      "name": "Save TikTok Token File",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        420
+      ],
+      "parameters": {
+        "operation": "write",
+        "fileName": "/data/media_tmp/tiktok_tokens.json",
+        "dataPropertyName": "data",
+        "options": {}
+      }
+    },
+    {
+      "id": "tt0-resp-ok",
+      "name": "Respond Callback HTML",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1360,
+        420
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Merge & Serialize Tokens').first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "tt0-zalo-ok",
+      "name": "Notify Zalo TikTok Linked",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1600,
+        420
+      ],
+      "disabled": false,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bot-api.zaloplatforms.com/bot{{ $env.ZALO_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.ZALO_CHAT_ID, text: ('✅ Đã kết nối thành công TikTok kênh ' + $('Merge & Serialize Tokens').first().json.channel.toUpperCase() + ' (open_id: ' + $('Merge & Serialize Tokens').first().json.open_id + ')').slice(0, 1950) }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "tt0-resp-err",
+      "name": "Respond Error HTML",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        640,
+        620
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ '<h2>❌ Lỗi đăng nhập TikTok</h2><pre>' + JSON.stringify($json, null, 2) + '</pre>' }}",
+        "options": {
+          "responseCode": 400,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Start TikTok Auth": {
+      "main": [
+        [
+          {
+            "node": "Build TikTok Authorize URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build TikTok Authorize URL": {
+      "main": [
+        [
+          {
+            "node": "Redirect To TikTok Login",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook TikTok Callback": {
+      "main": [
+        [
+          {
+            "node": "Exchange Code For Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Exchange Code For Token": {
+      "main": [
+        [
+          {
+            "node": "Read Existing Token File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Error HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing Token File": {
+      "main": [
+        [
+          {
+            "node": "Merge & Serialize Tokens",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge & Serialize Tokens": {
+      "main": [
+        [
+          {
+            "node": "Save TikTok Token File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save TikTok Token File": {
+      "main": [
+        [
+          {
+            "node": "Respond Callback HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond Callback HTML": {
+      "main": [
+        [
+          {
+            "node": "Notify Zalo TikTok Linked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "errorWorkflow": "Tz4Jrns6v4od9zaF"
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "a3c23a5d-99fb-439a-8c7c-5ce4e2875378",
+  "activeVersionId": "a3c23a5d-99fb-439a-8c7c-5ce4e2875378",
+  "versionCounter": 1,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-12-01T08:19:45.868Z",
+      "createdAt": "2026-12-01T08:19:45.868Z",
+      "role": "workflow:owner",
+      "workflowId": "XWtFchSU8qWOfl1e",
+      "projectId": "Hy6cZM4p8iuSPcds",
+      "project": {
+        "updatedAt": "2026-10-28T03:36:00.851Z",
+        "createdAt": "2026-10-28T03:30:05.037Z",
+        "id": "Hy6cZM4p8iuSPcds",
+        "name": "Sport Viet Nam <11sport.vn@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "d4cf7d98-4e9a-4c0a-8a3e-0767188fd7ac"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

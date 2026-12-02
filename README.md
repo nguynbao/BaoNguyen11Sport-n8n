@@ -102,3 +102,79 @@ Sau khi duyệt, tối đa **15 phút** sau `WF2` sẽ tự động đăng bài 
 | **`WF2` báo `Session has expired`** | Token lưu trong `Facebook Graph account` là User/Page token ngắn hạn (1 giờ). | Vào Meta Developer → *Trình gỡ lỗi mã truy cập* → bấm **Extend Access Token** → chạy `GET me/accounts` lấy `"access_token"` của Page (`Expires: Never`) → cập nhật vào n8n. |
 | **Zalo Bot không phản hồi lệnh `duyệt`** | `WF4` chưa bật (`Active`) hoặc sai `ZALO_CHAT_ID` trong `.env`. | Kiểm tra `WF4` đang bật, và kiểm tra `ZALO_CHAT_ID` rồi chạy lại `docker compose up -d`. |
 | **Bài bị kẹt ở trạng thái `Posting`** | n8n bị tắt/sập đúng lúc đang đăng bài. | Mở Fanpage kiểm tra xem bài đã lên chưa rồi cập nhật thủ công cột `status` trên Sheet (`Posted` hoặc `Approved`), **không** tự ý chạy lại khi chưa kiểm tra Page. |
+
+---
+
+## 7. Hướng dẫn chạy & quản lý Ollama (Docker)
+
+Trong dự án này, **Ollama** được đóng gói sẵn trong `docker-compose.yml` với `restart: unless-stopped`, nên sẽ tự động chạy ngay khi Docker Desktop khởi động.
+
+### Kiểm tra trạng thái & danh sách Model
+- **Xem trạng thái container `ollama` và `n8n`:**
+  ```powershell
+  docker compose ps
+  ```
+- **Xem các model AI đã tải trong Ollama:**
+  ```powershell
+  docker exec ollama ollama list
+  ```
+- **Xem model đang được nạp trên RAM/VRAM:**
+  ```powershell
+  docker exec ollama ollama ps
+  ```
+
+### Bật / Khởi động lại & xem Log
+- **Khởi động toàn bộ stack (nếu đang tắt):**
+  ```powershell
+  docker compose up -d
+  ```
+- **Khởi động lại riêng Ollama:**
+  ```powershell
+  docker restart ollama
+  ```
+- **Xem log hoạt động trực tiếp của Ollama:**
+  ```powershell
+  docker logs -f --tail 50 ollama
+  ```
+
+### Chat thử & quản lý Model
+- **Chat trực tiếp với model (`qwen3:14b`) trên Terminal** *(gõ `/bye` để thoát)*:
+  ```powershell
+  docker exec -it ollama ollama run qwen3:14b
+  ```
+- **Tải thêm model mới:**
+  ```powershell
+  docker exec ollama ollama pull <tên_model>
+  ```
+- **Xóa model không dùng để giải phóng dung lượng:**
+  ```powershell
+  docker exec ollama ollama rm <tên_model>
+  ```
+
+### Địa chỉ kết nối (Base URL)
+- **Từ bên trong n8n (cùng mạng Docker):** `http://ollama:11434` (hoặc `http://host.docker.internal:11434`)
+- **Từ máy host Windows:** `http://localhost:11434`
+
+---
+
+## 8. Tự động hóa Douyin → TikTok (Song ngữ Việt & Anh tách 2 kênh)
+
+Hệ thống bổ sung bộ xử lý video local (`video-worker` + `douyin-api`) và 3 workflow mới (`WF_TT1`, `WF_TT2`, `WF_TT3`) kết nối chung với `WF0` và `WF4` (Zalo Bot).
+
+### Kiến trúc & Dịch vụ mới
+- **`douyin-api` (`http://localhost:8080`)**: Parser tải video Douyin sạch watermark và tìm kiếm theo từ khóa/kênh.
+- **`video-worker` (`http://localhost:8000`)**: Dùng GPU **RTX 3050** (`faster-whisper`) nhận diện thoại tiếng Trung kèm timestamp → gọi **Ollama (`qwen3:14b`)** chấm điểm & dịch Việt/Anh khớp thời lượng → **Edge-TTS** lồng tiếng + **FFmpeg** mix nền sân đấu (auto-ducking) + burn phụ đề `.ass` → xuất 2 file `_vi.mp4` và `_en.mp4` trong `media_tmp/output/`.
+- **Preview qua Google Drive**: `WF_TT1` upload tạm 2 video thành phẩm lên Google Drive và gửi link xem trước về Zalo.
+- **Duyệt qua Zalo Bot (`WF4` dùng chung)**:
+  - `tt list` — xem các video TikTok đang `Pending`
+  - `tt duyệt` hoặc `tt duyệt 2` — duyệt đăng cả 2 kênh VN & EN
+  - `tt bỏ` hoặc `tt bỏ 2` — loại video
+  - **Gửi thẳng link Douyin (`https://v.douyin.com/...`)** — ưu tiên tải, lồng tiếng và gửi preview về Zalo ngay lập tức.
+
+### Thiết lập lần đầu cho TikTok
+1. Tạo thêm 2 tab trong Google Sheet hiện tại từ [Douyin_Sources.csv](file:///c:/11Sport-automation/templates/Douyin_Sources.csv) và [TikTok_Queue.csv](file:///c:/11Sport-automation/templates/TikTok_Queue.csv).
+2. Trong **n8n UI**, tạo Credential:
+   - **Google Drive OAuth2** → gắn vào các node Google Drive trong `WF_TT1` và `WF_TT3`.
+   - **TikTok VN OAuth2** & **TikTok EN OAuth2** (`OAuth2 API`, scope `video.publish` hoặc `video.upload`) → gắn vào `WF_TT2`.
+3. Chạy `python scripts/deploy-tiktok-workflows.py` để đẩy/cập nhật `WF_TT1`, `WF_TT2`, `WF_TT3` và `WF4`.
+4. Kiểm tra `TIKTOK_PUBLISH_MODE` (`DIRECT` hoặc `INBOX`) và `TIKTOK_PRIVACY_LEVEL` (`SELF_ONLY` khi chưa Audit, `PUBLIC_TO_EVERYONE` sau khi TikTok duyệt App) trong `.env`.

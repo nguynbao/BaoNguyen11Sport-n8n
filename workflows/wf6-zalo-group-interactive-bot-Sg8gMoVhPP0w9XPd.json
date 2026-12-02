@@ -13,9 +13,9 @@
         -40
       ],
       "parameters": {
-        "content": "### WF6 — Tương tác với thành viên khi @tag hoặc Reply bot trong nhóm Zalo\n• Polling `getUpdates` mỗi 1 phút (`timeout: 55s`), chỉ nhận tin từ `ZALO_LUNCH_GROUP_ID`.\n• Gọi Ollama AI (`qwen2.5:7b`) trả lời tự nhiên rồi gửi lại vào nhóm qua `ZALO_LUNCH_BOT_TOKEN`.",
-        "height": 180,
-        "width": 760,
+        "content": "### WF6 — Tương tác nhóm Zalo (Qwen 3 14B + Live Web Search + Lịch Âm Việt Nam + Thời tiết)\n• Polling `getUpdates` mỗi 1 phút (`timeout: 55s`), chỉ nhận tin từ `ZALO_LUNCH_GROUP_ID`.\n• Tự động **Search Web trực tiếp** (Bing Search + đọc trang kết quả + Google News VN) + **Lịch Âm Dương Việt Nam** + **Thời tiết Đà Nẵng** truyền vào `qwen3:14b` để trả lời chính xác.",
+        "height": 190,
+        "width": 820,
         "color": 4
       }
     },
@@ -74,6 +74,119 @@
       }
     },
     {
+      "id": "wf6-weather",
+      "name": "Fetch Da Nang Weather",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "position": [
+        920,
+        280
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.open-meteo.com/v1/forecast?latitude=16.0544&longitude=108.2022&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FHo_Chi_Minh&forecast_days=1",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "wf6-web-search",
+      "name": "Search Web (Bing RSS)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        1140,
+        280
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://www.bing.com/search?q=' + encodeURIComponent($('Extract Group Mentions').first().json.userText) + '&format=rss' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "bingXml"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "wf6-parse-search",
+      "name": "Parse Search Snippets & Top Link",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        280
+      ],
+      "parameters": {
+        "jsCode": "const xml = String($input.first()?.json?.bingXml || '');\nconst itemRegex = /<item>([\\s\\S]*?)<\\/item>/gi;\nconst snippets = [];\nlet topUrl = '';\nlet m;\nwhile ((m = itemRegex.exec(xml)) !== null && snippets.length < 5) {\n  const block = m[1];\n  const title = (block.match(/<title>([\\s\\S]*?)<\\/title>/i)?.[1] || '').replace(/<!\\[CDATA\\[|\\]\\]>/g, '').trim();\n  const link = (block.match(/<link>([\\s\\S]*?)<\\/link>/i)?.[1] || '').trim();\n  const desc = (block.match(/<description>([\\s\\S]*?)<\\/description>/i)?.[1] || '')\n    .replace(/<!\\[CDATA\\[|\\]\\]>/g, '')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n  if (title || desc) {\n    snippets.push(`- ${title}: ${desc} (${link})`);\n    if (!topUrl && link && /^https?:\\/\\//i.test(link) && !/facebook\\.com|youtube\\.com/i.test(link)) {\n      topUrl = link;\n    }\n  }\n}\nreturn [{\n  json: {\n    searchSnippets: snippets.join('\\n'),\n    topUrl: topUrl || 'https://news.google.com/rss?hl=vi&gl=VN&ceid=VN:vi'\n  }\n}];"
+      }
+    },
+    {
+      "id": "wf6-fetch-top-page",
+      "name": "Fetch Top Web Page Content",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        1580,
+        280
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.topUrl }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 7000,
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "pageHtml"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "wf6-context",
+      "name": "Build Context (Time, Lunar, Weather & Web)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        280
+      ],
+      "parameters": {
+        "jsCode": "const mentions = $('Extract Group Mentions').all();\nconst weatherData = $('Fetch Da Nang Weather').first()?.json || {};\nconst searchInfo = $('Parse Search Snippets & Top Link').first()?.json || {};\nconst rawPageHtml = String($input.first()?.json?.pageHtml || '');\n\nconst cur = weatherData.current || {};\nconst daily = weatherData.daily || {};\n\nfunction describeWmo(code) {\n  const c = Number(code);\n  if (c === 0) return 'Trời quang, nắng ráo';\n  if (c >= 1 && c <= 3) return 'Có mây';\n  if (c === 45 || c === 48) return 'Có sương mù';\n  if (c >= 51 && c <= 57) return 'Mưa phùn nhẹ';\n  if (c >= 61 && c <= 67) return 'Có mưa';\n  if (c >= 71 && c <= 77) return 'Mưa rét';\n  if (c >= 80 && c <= 82) return 'Mưa rào';\n  if (c >= 95 && c <= 99) return 'Có mưa dông';\n  return 'Không rõ';\n}\n\nlet weatherSummary = 'Không lấy được dữ liệu thời tiết hiện tại.';\nif (cur.temperature_2m !== undefined) {\n  const temp = cur.temperature_2m;\n  const feelsLike = cur.apparent_temperature ?? temp;\n  const precip = Number(cur.precipitation ?? 0);\n  const wind = cur.wind_speed_10m ?? '?';\n  const wmoDesc = describeWmo(cur.weather_code);\n  const tempMax = Array.isArray(daily.temperature_2m_max) ? daily.temperature_2m_max[0] : '?';\n  const tempMin = Array.isArray(daily.temperature_2m_min) ? daily.temperature_2m_min[0] : '?';\n  const rainProb = Array.isArray(daily.precipitation_probability_max) ? daily.precipitation_probability_max[0] : '?';\n  weatherSummary = `${wmoDesc}, hiện tại ${temp}°C (cảm giác ${feelsLike}°C), trong ngày ${tempMin}–${tempMax}°C, xác suất mưa ${rainProb}%, lượng mưa ${precip}mm, gió ${wind} km/h.`;\n}\n\nconst now = new Date();\nconst dateTimeVN = now.toLocaleString('vi-VN', {\n  timeZone: 'Asia/Ho_Chi_Minh',\n  weekday: 'long',\n  year: 'numeric',\n  month: '2-digit',\n  day: '2-digit',\n  hour: '2-digit',\n  minute: '2-digit',\n  hour12: false\n});\n\n// Lịch Âm hôm nay\nlet lunarToday = '';\ntry {\n  const lParts = new Intl.DateTimeFormat('en-US-u-ca-chinese', {\n    timeZone: 'Asia/Ho_Chi_Minh',\n    day: 'numeric',\n    month: 'numeric',\n    year: 'numeric'\n  }).formatToParts(now);\n  const ld = lParts.find(p => p.type === 'day')?.value || '?';\n  const lm = lParts.find(p => p.type === 'month')?.value || '?';\n  lunarToday = `Ngày ${ld} tháng ${lm} Âm lịch`;\n} catch (e) {\n  lunarToday = 'Không rõ';\n}\n\n// Lịch Tết Nguyên Đán Việt Nam chuẩn (UTC+7)\nconst vnCalendarFacts = [\n  `- Hôm nay Dương lịch: ${dateTimeVN} (Âm lịch hôm nay: ${lunarToday})`,\n  '- Tết Nguyên Đán 2026 (Bính Ngọ): Mùng 1 Tết Âm lịch là Thứ Ba, ngày 17/02/2026 Dương lịch.',\n  '- Tết Nguyên Đán 2027 (Đinh Mùi): Mùng 1 Tết Âm lịch là Thứ Bảy, ngày 06/02/2027 Dương lịch (Giao thừa 30 Tết là Thứ Sáu 05/02/2027; Mùng 2 Tết là 07/02/2027; Mùng 3 Tết là 08/02/2027).',\n  '- Tết Nguyên Đán 2028 (Mậu Thân): Mùng 1 Tết Âm lịch là Thứ Tư, ngày 26/01/2028 Dương lịch.',\n  '- Tết Nguyên Đán 2029 (Kỷ Dậu): Mùng 1 Tết Âm lịch là Thứ Ba, ngày 13/02/2029 Dương lịch.'\n].join('\\n');\n\n// Làm sạch nội dung trang web top 1\nconst cleanPageText = rawPageHtml\n  .replace(/<(script|style|noscript|svg|nav|footer|header)[^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;|&#160;/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim()\n  .slice(0, 1800);\n\nconst webContext = [\n  searchInfo.searchSnippets ? `Kết quả tìm kiếm Bing:\\n${searchInfo.searchSnippets}` : '',\n  cleanPageText ? `Trích xuất nội dung trang đầu tiên (${searchInfo.topUrl}):\\n${cleanPageText}` : ''\n].filter(Boolean).join('\\n\\n');\n\nreturn mentions.map(m => ({\n  json: {\n    chatId: m.json.chatId,\n    senderName: m.json.senderName,\n    userText: m.json.userText,\n    dateTimeVN,\n    lunarToday,\n    vnCalendarFacts,\n    weatherSummary,\n    webContext: webContext || 'Không có kết quả tìm kiếm web bổ sung.'\n  }\n}));"
+      }
+    },
+    {
       "id": "wf6-ollama",
       "name": "Ollama AI Reply",
       "type": "n8n-nodes-base.httpRequest",
@@ -82,15 +195,15 @@
       "maxTries": 2,
       "waitBetweenTries": 3000,
       "position": [
-        920,
+        2020,
         280
       ],
       "parameters": {
         "method": "POST",
-        "url": "http://host.docker.internal:11434/api/chat",
+        "url": "={{ ($env.OLLAMA_BASE_URL || 'http://ollama:11434').replace(/\\/$/, '') + '/api/chat' }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: 'qwen2.5:7b', stream: false, options: { temperature: 0.7, num_ctx: 2048, num_predict: 450 }, messages: [ { role: 'system', content: 'Bạn là \"Bot trợ lí của 11Sport\" trong nhóm chat văn phòng tại Đà Nẵng. Hãy trả lời ngắn gọn (2-5 câu), tự nhiên, thân thiện và hữu ích bằng tiếng Việt. Nếu người dùng hỏi gợi ý ăn uống, hãy gợi ý các món ngon ở Đà Nẵng. Không bịa thông tin nội bộ mà bạn không biết.' }, { role: 'user', content: `${$json.senderName} hỏi: ${$json.userText}` } ] }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: $env.OLLAMA_MODEL || 'qwen3:14b', stream: false, think: false, options: { temperature: 0.3, num_ctx: 4096, num_predict: 600 }, messages: [ { role: 'system', content: 'Bạn là \"Bot trợ lí của 11Sport\" trong nhóm chat văn phòng tại Đà Nẵng. Hãy trả lời ngắn gọn (2-5 câu), tự nhiên, thân thiện và CHÍNH XÁC bằng tiếng Việt.\\nQUY TẮC BẮT BUỘC:\\n1. Luôn ưu tiên sử dụng thông tin trong [Lịch & Thời gian thực tế], [Thời tiết Đà Nẵng] và [Kết quả tra cứu Web trực tiếp] bên dưới để trả lời.\\n2. Tuyệt đối KHÔNG tự bịa ngày tháng hoặc số liệu trái với dữ liệu đã cung cấp ở trên.\\n3. Không dùng ký hiệu markdown như ** vì Zalo hiển thị nguyên dấu sao.' }, { role: 'user', content: `[Lịch & Thời gian thực tế tại Việt Nam]\\n${$json.vnCalendarFacts}\\n\\n[Thời tiết Đà Nẵng hiện tại]\\n${$json.weatherSummary}\\n\\n[Kết quả tra cứu Web trực tiếp cho câu hỏi]\\n${$json.webContext}\\n\\n---\\n${$json.senderName} hỏi: ${$json.userText}` } ] }) }}",
         "options": {
           "timeout": 120000
         }
@@ -102,11 +215,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1160,
+        2240,
         280
       ],
       "parameters": {
-        "jsCode": "const req = $('Extract Group Mentions').item.json;\nconst resp = $input.item.json || {};\nconst reply = String(resp.message?.content || resp.response || '').trim() || 'Mình đã nhận được tin nhắn nhưng hiện chưa xử lý được, bạn thử hỏi lại nhé!';\n\nconst text = `💬 ${req.senderName}: ${reply}`.slice(0, 1950);\n\nreturn [{\n  json: {\n    chatId: req.chatId,\n    text\n  }\n}];"
+        "jsCode": "const req = $('Extract Group Mentions').item.json;\nconst resp = $input.item.json || {};\nconst rawReply = String(resp.message?.content || resp.response || '')\n  .replace(/<think>[\\s\\S]*?<\\/think>/gi, '')\n  .replace(/\\*\\*/g, '')\n  .trim();\nconst reply = rawReply || 'Mình đã nhận được tin nhắn nhưng hiện chưa xử lý được, bạn thử hỏi lại nhé!';\n\nconst text = `💬 ${req.senderName}: ${reply}`.slice(0, 1950);\n\nreturn [{\n  json: {\n    chatId: req.chatId,\n    text\n  }\n}];"
       }
     },
     {
@@ -118,7 +231,7 @@
       "maxTries": 3,
       "waitBetweenTries": 3000,
       "position": [
-        1400,
+        2460,
         280
       ],
       "parameters": {
@@ -157,6 +270,61 @@
       ]
     },
     "Extract Group Mentions": {
+      "main": [
+        [
+          {
+            "node": "Fetch Da Nang Weather",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Da Nang Weather": {
+      "main": [
+        [
+          {
+            "node": "Search Web (Bing RSS)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Web (Bing RSS)": {
+      "main": [
+        [
+          {
+            "node": "Parse Search Snippets & Top Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Search Snippets & Top Link": {
+      "main": [
+        [
+          {
+            "node": "Fetch Top Web Page Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Top Web Page Content": {
+      "main": [
+        [
+          {
+            "node": "Build Context (Time, Lunar, Weather & Web)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Context (Time, Lunar, Weather & Web)": {
       "main": [
         [
           {

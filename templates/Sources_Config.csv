@@ -1,3 +1,17 @@
 source_name,url,type,active,weight,allow_image,license_note,last_ok_at,fail_count
-The Dink,https://www.thedinkpickleball.com/rss/,RSS,N,1,N,Cần kiểm tra ToS/robots.txt trước khi bật active=Y,,0
-PPA Tour,https://www.ppatour.com/feed/,RSS,N,1,N,Cần kiểm tra ToS/robots.txt trước khi bật active=Y,,0
+The Dink,https://www.thedinkpickleball.com/rss/,RSS,Y,1,Y,Tin tức & thiết bị Pickleball quốc tế,,0
+PPA Tour,https://www.ppatour.com/feed/,RSS,N,1,Y,Tin giải đấu PPA Tour,,0
+The Dink - Pro Pickleball,https://www.thedinkpickleball.com/tag/pro-pickleball/rss/,RSS,Y,1,N,Chuyên mục Pro Pickleball,,0
+Pickleball Union,https://pickleballunion.com/feed/,RSS,Y,2,N,Tin tức Pickleball tổng hợp,,0
+IntoPickleball,https://intopickleball.com/feed/,RSS,Y,2,N,Tin tức & hướng dẫn Pickleball,,0
+Google News - Pickleball US,https://news.google.com/rss/search?q=pickleball+when:3d&hl=en-US&gl=US&ceid=US:en,RSS,Y,2,N,Google News US,,0
+Google News - Pickleball VN,https://news.google.com/rss/search?q=pickleball+vi%E1%BB%87t+nam+when:7d&hl=vi&gl=VN&ceid=VN:vi,RSS,Y,1,N,Google News Việt Nam,,0
+Pickleball Effect - Gear & Paddles,https://pickleballeffect.com/feed/,RSS,Y,1,Y,Chuyên đánh giá & ra mắt vợt/phụ kiện Pickleball mới,,0
+Pickleball Union - Gear & Reviews,https://pickleballunion.com/category/gear/feed/,RSS,Y,1,Y,Chuyên mục sản phẩm mới (vợt - bóng - giày - phụ kiện),,0
+CRBN Pickleball Official,https://crbnpickleball.com/blogs/news.atom,RSS,Y,1,Y,Sản phẩm & công nghệ vợt/kính/phụ kiện mới từ hãng CRBN,,0
+Six Zero Pickleball Official,https://www.sixzeropickleball.com/blogs/news.atom,RSS,Y,1,Y,Ra mắt vợt & phụ kiện mới từ hãng Six Zero,,0
+Paddletek Pickleball Official,https://www.paddletek.com/blogs/news.atom,RSS,Y,1,Y,Ra mắt vợt & tin tức sản phẩm từ hãng Paddletek,,0
+Ronbus Pickleball Official,https://www.ronbus.com/blogs/news.atom,RSS,Y,1,Y,Cập nhật dòng vợt công nghệ mới từ hãng Ronbus,,0
+Bread & Butter Pickleball,https://www.bnbpickleball.com/blogs/news.atom,RSS,Y,1,Y,Vợt & công nghệ sản phẩm mới từ Bread & Butter,,0
+Chorus Pickleball Gear,https://choruspickleball.com/blogs/news.atom,RSS,Y,2,Y,Công nghệ lõi vợt & sản phẩm mới từ Chorus Pickleball,,0
+Google News - New Paddles & Gear,https://news.google.com/rss/search?q=(JOOLA+OR+Selkirk+OR+CRBN+OR+Gearbox+OR+%22Six+Zero%22+OR+Paddletek+OR+Vatic)+pickleball+(paddle+OR+ball+OR+shoe+OR+bag+OR+gear)+when:7d&hl=en-US&gl=US&ceid=US:en,RSS,Y,1,N,Tin ra mắt vợt/bóng/giày mới từ JOOLA - Selkirk - Gearbox - CRBN,,0
