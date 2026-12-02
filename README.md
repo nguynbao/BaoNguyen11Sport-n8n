@@ -1,180 +1,196 @@
-# 11Sport Pickleball Automation (n8n + Ollama + Google Sheets + Zalo Bot + Facebook)
+# 11Sport Automation Platform
 
-Hệ thống tự động hóa thu thập tin tức Pickleball, biên tập song ngữ Việt – Anh (`English below:`) bằng AI chạy local (**Ollama**), duyệt bài 1 chạm qua **Zalo Bot**, lưu trữ trên **Google Sheets** và xuất bản kèm hình ảnh lên **Facebook Fanpage** qua **Facebook Graph API**.
-
----
-
-## 1. Kiến trúc 5 Workflow trên n8n (`Asia/Ho_Chi_Minh`)
-
-| Workflow | Lịch chạy | Chức năng chính |
-| :--- | :--- | :--- |
-| **`WF0 - Global Error Handler`** | Tự động khi có lỗi | Bắt mọi lỗi phát sinh từ `WF1`–`WF4` và gửi cảnh báo chi tiết về Zalo Bot. |
-| **`WF1 - Collect & AI Edit Pickleball (v3)`** | `07:00, 11:00, 15:00, 19:00` | Đọc nguồn `active = Y` từ `Sources_Config`, chuẩn hóa URL, lọc trùng 2 lớp (URL + Jaccard tiêu đề ≥ 0.6), trộn đều đa nguồn (`Limit = 1`), gọi Ollama (`qwen2.5:7b`, JSON mode) chấm điểm 1–10 & viết bài song ngữ, ghi `Content_Queue` và gửi thẻ duyệt kèm link ảnh về Zalo. |
-| **`WF2 - Publish to Facebook (v3)`** | Mỗi `15 phút` (`*/15 * * * *`) | Chọn 1 bài `Approved` (`priority` tăng dần → `score` giảm dần → `approved_at` tăng dần), khóa `Posting`, tải ảnh binary đăng `/photos` (hoặc `/feed`), ghi `Posted_NoComment` + `fb_post_id` ngay để chống đăng trùng, chờ 15 giây thả First Comment, chốt `Posted` và gửi link bài viết về Zalo. |
-| **`WF3 - Cleanup & Analytics (v3)`** | `06:30` hằng ngày | Chuyển `Expired` bài quá hạn (`Approved` quá `expires_at`, `Pending` > 3 ngày), cảnh báo bài treo `Posting` và kho `Approved < 2` qua Zalo, lấy `reach_24h` / `engagement_24h`, gửi báo cáo tuần vào Chủ nhật. |
-| **`WF4 - Zalo Approval Bot (v3)`** | Mỗi `1 phút` (`* * * * *`) | Long-polling `getUpdates` (55s/phút) nhận lệnh từ `ZALO_CHAT_ID` trên Zalo (`list`, `duyệt`/`oke`/`được`, `bỏ`/`loại`) để cập nhật trực tiếp trạng thái trên `Content_Queue`. |
+Hệ thống tự động hóa đa kênh cho **11 SPORT – Pickleball Shop (Đà Nẵng)** trên nền **n8n**, **Ollama (`qwen3:14b`)**, **Google Sheets**, **Zalo Bot**, **Facebook Graph API**, **Douyin Downloader (`dtk`)**, **Video Worker (Whisper + Edge-TTS + FFmpeg)** và **TikTok Official API v2**.
 
 ---
 
-## 2. Cấu trúc thư mục
+## 1. Kiến trúc tổng thể (4 Workflow trên n8n)
+
+Múi giờ chuẩn toàn hệ thống: **`Asia/Ho_Chi_Minh` (`UTC+7`)**.
+
+Các luồng nghiệp vụ đã được gộp thành **3 pipeline chính** theo từng nền tảng, dùng chung **1 Global Error Handler (`WF0`)**:
+
+| Workflow trên n8n | ID live | Số node | Trigger / Lịch chạy | Chức năng chính |
+| :--- | :--- | :---: | :--- | :--- |
+| **`WF0 - Global Error Handler`** | `Tz4Jrns6v4od9zaF` | 4 | Error Trigger | Bắt toàn bộ lỗi runtime từ các workflow khác và gửi cảnh báo chi tiết về Zalo (`ZALO_CHAT_ID`). |
+| **`FB - Content Pipeline (WF1-WF4)`** | `GLRdZe2eqyX6nuyY` | 90 | 4 triggers (`FB1`–`FB4`) | Thu thập RSS Pickleball → AI biên tập song ngữ → duyệt qua Zalo → đăng Facebook Fanpage → dọn dẹp & thống kê. |
+| **`TT - TikTok Pipeline (TT0-TT3)`** | `5x9A9OcxEDLw911d` | 73 | 6 triggers (`TT0`–`TT3`) | OAuth2 TikTok → quét/nhận link Douyin → tách thoại/dịch/lồng tiếng/phụ đề 2 bản VI & EN → preview Drive → duyệt Zalo → đăng 2 kênh TikTok → dọn file. |
+| **`ZALO - Lunch Bot (WF5-WF6)`** | `IIRHpTgroOK1Y7Ec` | 19 | 2 triggers (`ZL5`–`ZL6`) | Nhắc giờ làm việc/ăn trưa/tan ca (kèm thời tiết Đà Nẵng + gợi ý món AI) và bot hỏi đáp nhóm Zalo (kèm Lịch Âm/Dương VN + Bing Web Search). |
+
+> **Lưu ý về workflow nguồn:** Các file đơn lẻ `workflows/wf1-*.json` … `workflows/wf_tt3-*.json` vẫn được giữ làm nguồn chuẩn để sinh lại 3 file gộp qua `scripts/merge-workflows.py`. Trên n8n, 10 workflow đơn lẻ cũ đã được chuyển sang trạng thái **Archived** (`active: false`).
+
+---
+
+## 2. Chi tiết từng Pipeline
+
+### 2.1. `FB - Content Pipeline (WF1-WF4)`
+Gồm 4 cụm nhánh độc lập trong cùng một workflow (node đặt prefix `FB1 ·`, `FB2 ·`, `FB3 ·`, `FB4 ·`):
+
+- **`FB1` — Collect & AI Edit Pickleball (`07:00, 11:00, 15:00, 19:00`):**
+  - Đọc danh sách nguồn từ Google Sheet `Sources_Config` (`active = Y`, `type = RSS`) kết hợp danh sách nguồn gear mặc định.
+  - Chuẩn hóa URL (loại bỏ `utm_*`, `fbclid`…), decode HTML entities, lọc bài mới trong 7 ngày.
+  - Lọc trùng 3 lớp dựa trên cả Google Sheet **`Content_Queue`** và n8n Data Table **`Seen_Articles`** (`u94mv60EtXIIjMWG`): URL chuẩn hóa, tiêu đề chuẩn hóa chính xác, và độ tương đồng chủ đề (Jaccard ≥ 0.45 hoặc Overlap ≥ 0.65 trong 30 ngày).
+  - Trộn đều round-robin theo `weight` nguồn, chọn tối đa **1 bài/lượt** (tối đa 3 ứng viên dự phòng nếu điểm < 6).
+  - Tải nội dung trang gốc nếu RSS ngắn, gọi **Ollama (`qwen3:14b`)** chấm điểm 1–10, trích xuất `key_facts` và viết caption song ngữ Việt – Anh (`[English below]`), ghi `Content_Queue` (`Pending` nếu điểm ≥ 6, `Rejected` nếu < 6), upsert vào `Seen_Articles` và gửi thẻ duyệt về Zalo.
+- **`FB2` — Publish to Facebook (mỗi `15 phút`):**
+  - Lấy 1 bài `Approved` theo thứ tự ưu tiên `priority` → `score` → `approved_at`.
+  - Khóa trạng thái `Posting`, tải ảnh binary (nếu `image_status = Press_OK`) đăng lên `/photos` hoặc `/feed`, ghi `Posted_NoComment` + `fb_post_id` ngay để chống đăng trùng, đợi 15 giây thả First Comment chứa link nguồn, chốt `Posted` và báo link về Zalo.
+- **`FB3` — Cleanup & Analytics (`06:30` hằng ngày):**
+  - Chuyển `Expired` cho bài quá hạn, xóa dòng `Rejected` cũ, cảnh báo nếu có bài kẹt `Posting` hoặc kho `Approved < 2`, cập nhật `reach_24h` / `engagement_24h`, gửi báo cáo tuần vào Chủ nhật.
+- **`FB4` — Zalo Approval Bot (long-polling mỗi `1 phút`):**
+  - Lắng nghe `getUpdates` (`timeout: 55s`) từ `ZALO_CHAT_ID` để duyệt/loại cả bài Facebook (`Content_Queue`) lẫn video TikTok (`TikTok_Queue`), và nhận trực tiếp link Douyin gửi sang webhook `TT1`.
+
+### 2.2. `TT - TikTok Pipeline (TT0-TT3)`
+Gồm 4 cụm nhánh (`TT0 ·`, `TT1 ·`, `TT2 ·`, `TT3 ·`):
+
+- **`TT0` — TikTok OAuth2 Helper (Webhook `/webhook/tiktok-oauth-start` & `/webhook/tiktok-oauth-callback`):**
+  - Hỗ trợ đăng nhập OAuth2 cho 2 kênh **TikTok VN** và **TikTok EN**, tự động lưu và làm mới token vào `media_tmp/tiktok_tokens.json` (có trang portal tĩnh tại `docs/index.html` kèm file xác minh domain TikTok và chính sách `PRIVACY_POLICY.md`, `TERMS_OF_SERVICE.md`).
+- **`TT1` — Collect Douyin, AI Dub/Sub & Preview (Schedule + Webhook `douyin-direct`):**
+  - Đọc nguồn từ `Douyin_Sources` hoặc nhận link trực tiếp từ Zalo (`FB4`).
+  - Gọi `video-worker` (`/douyin/discover` & `/process`) tải video sạch watermark qua `douyin-api`, nhận diện thoại bằng `faster-whisper` (GPU), dịch & viết caption Việt/Anh bằng Ollama, lồng tiếng bằng `edge-tts`, mix âm thanh nền + burn phụ đề `.ass` bằng FFmpeg thành 2 file `_vi.mp4` và `_en.mp4`.
+  - Upload tạm lên Google Drive (`GDRIVE_PREVIEW_FOLDER_ID`), ghi `TikTok_Queue` (`Pending`) và gửi link preview về Zalo.
+- **`TT2` — Publish to TikTok Official API v2 (mỗi `30 phút`):**
+  - Lấy video `Approved` trong `TikTok_Queue`, tự động refresh access token cho kênh VN và EN, upload binary lên TikTok Official API v2 (`DIRECT` hoặc `INBOX` theo `TIKTOK_PUBLISH_MODE`), kiểm tra trạng thái xử lý và gửi thông báo kết quả về Zalo.
+- **`TT3` — Cleanup TikTok Media & Drive (`06:45` hằng ngày):**
+  - Dọn file preview quá hạn trên Google Drive và file tạm trong `media_tmp/` theo trạng thái trong `TikTok_Queue`.
+
+### 2.3. `ZALO - Lunch Bot (WF5-WF6)`
+Gồm 2 cụm nhánh (`ZL5 ·`, `ZL6 ·`) sử dụng bot riêng (`ZALO_LUNCH_BOT_TOKEN`, `ZALO_LUNCH_GROUP_ID`):
+
+- **`ZL5` — Daily Group Reminders (`08:30, 11:15, 17:30, 21:00`):**
+  - Lấy thời tiết Đà Nẵng theo thời gian thực từ **Open-Meteo**, gọi Ollama `qwen3:14b` sinh lời chào buổi sáng (`08:30`), gợi ý 3 món trưa GrabFood theo thời tiết (`11:15`), nhắc tan ca + mang áo mưa nếu trời mưa (`17:30`, `21:00`).
+- **`ZL6` — Zalo Group Interactive Bot (long-polling mỗi `1 phút`):**
+  - Nhận câu hỏi trong nhóm Zalo, tự động lấy thời gian thực + Lịch Âm Dương VN, thời tiết Đà Nẵng, tìm kiếm nhanh qua Bing RSS + đọc trang top 1, rồi tổng hợp qua Ollama `qwen3:14b` để trả lời ngắn gọn, chính xác.
+
+---
+
+## 3. Dịch vụ Docker (`docker-compose.yml`)
+
+| Service | Container | Port | Vai trò |
+| :--- | :--- | :---: | :--- |
+| `ollama` | `ollama` | `11434` | Chạy LLM local (`qwen3:14b`) với GPU NVIDIA. |
+| `ollama-init` | `ollama-init` | — | Tự động `ollama pull` model cấu hình khi khởi chạy lần đầu. |
+| `n8n` | `n8n` | `5678` | Động cơ điều phối workflow, mount `./media_tmp:/data/media_tmp`. |
+| `douyin-postgres` | `douyin-postgres` | — | Postgres / TimescaleDB lưu `identities`, `api_keys`, `tasks` cho `douyin-api`. |
+| `douyin-redis` | `douyin-redis` | — | Redis queue/cache cho `douyin-api`. |
+| `douyin-api` | `douyin-api` | `8080 -> 8000` | Service `dtk` (`evil0ctal/douyin_tiktok_download_api`), quản lý cookie & parser Douyin. |
+| `video-worker` | `video-worker` | `8000` | FastAPI worker (GPU NVIDIA) chạy `faster-whisper`, `edge-tts`, `ffmpeg` xử lý video Douyin. |
+
+---
+
+## 4. Cấu trúc thư mục
 
 ```text
-11sport-automation/
-├── docker-compose.yml           # Cấu hình n8n container (múi giờ Asia/Ho_Chi_Minh)
-├── .env.example                 # Mẫu biến môi trường (copy sang .env)
-├── .env                         # Biến môi trường thực tế (không commit lên git)
+11Sport-automation/
+├── docker-compose.yml                        # Toàn bộ stack Docker (n8n, Ollama, Douyin API, Video Worker)
+├── .env.example                              # Mẫu biến môi trường (copy thành .env trước khi chạy)
+├── README.md
+├── PRIVACY_POLICY.md / TERMS_OF_SERVICE.md   # Tài liệu pháp lý cho TikTok App Review
+├── docs/                                     # GitHub Pages portal (Login Kit + domain verification)
+├── media_tmp/                                # File video raw, work, output (_vi.mp4, _en.mp4) & tiktok_tokens.json
+├── video-worker/                             # FastAPI service xử lý audio/subtitle/dubbing GPU
+│   ├── app.py
+│   ├── config.py
+│   ├── douyin_client.py
+│   ├── renderer.py
+│   ├── transcriber.py
+│   ├── translator.py
+│   ├── tts_dubber.py
+│   ├── Dockerfile
+│   └── requirements.txt
+├── templates/                                # CSV mẫu để tạo các tab Google Sheets
+│   ├── Content_Queue.csv
+│   ├── Sources_Config.csv
+│   ├── Douyin_Sources.csv
+│   └── TikTok_Queue.csv
 ├── scripts/
-│   ├── deploy-workflows.py      # Đẩy/cập nhật toàn bộ WF0-WF4 lên n8n qua REST API
-│   └── backup-workflows.sh      # Xuất toàn bộ workflow ra JSON vào thư mục workflows/
-├── templates/
-│   ├── Content_Queue.csv        # Schema 26 cột cho tab Content_Queue
-│   └── Sources_Config.csv       # Schema 9 cột cho tab Sources_Config
-└── workflows/                   # Bản backup JSON các workflow (không chứa secrets)
+│   ├── merge-workflows.py                    # Gộp các workflow nguồn thành 3 file merged-*.json
+│   ├── deploy-merged-workflows.py            # Đẩy 3 workflow gộp lên n8n (thêm --activate-merged để chuyển đổi)
+│   ├── deploy-workflows.py                   # Script deploy bộ workflow đơn lẻ cũ (WF0-WF6)
+│   ├── deploy-tiktok-workflows.py            # Script deploy bộ TikTok đơn lẻ cũ (TT0-TT3)
+│   └── backup-workflows.sh                   # Export toàn bộ workflow từ n8n về workflows/
+└── workflows/
+    ├── merged-fb-content-pipeline.json       # Bản gộp FB (WF1-WF4)
+    ├── merged-tt-tiktok-pipeline.json        # Bản gộp TikTok (TT0-TT3)
+    ├── merged-zalo-lunch-bot.json            # Bản gộp Bot ăn trưa (WF5-WF6)
+    ├── wf0-global-error-handler-*.json       # Error handler dùng chung
+    └── wf*.json                              # Các file workflow nguồn đơn lẻ
 ```
 
 ---
 
-## 3. Yêu cầu & Chuẩn bị môi trường
+## 5. Cài đặt & Cấu hình (`.env`)
 
-1. **Docker Desktop** (đã bật sẵn).
-2. **Ollama** cài trên macOS và đã tải model `qwen2.5:7b`:
-   ```bash
-   /Applications/Ollama.app/Contents/Resources/ollama pull qwen2.5:7b
-   ```
-3. **File `.env`:** Copy từ `.env.example` và điền đầy đủ giá trị:
-   ```bash
+1. Copy `.env.example` sang `.env` và điền đầy đủ giá trị:
+   ```powershell
    cp .env.example .env
    ```
-   Các biến cần có trong `.env`:
-   - `N8N_API_URL=http://localhost:5678`
-   - `N8N_API_KEY=...` *(lấy trong n8n Settings → n8n API)*
-   - `GOOGLE_SPREADSHEET_ID=...` *(ID từ link Google Sheets)*
-   - `ZALO_BOT_TOKEN=...` *(tạo qua `Zalo Bot Manager` trên app Zalo)*
-   - `ZALO_CHAT_ID=...` *(ID cuộc trò chuyện riêng giữa bạn và Bot)*
-   - `FB_PAGE_ID=...` *(ID Fanpage Facebook mục tiêu)*
+2. Các nhóm biến quan trọng trong `.env`:
+   - **n8n API:** `N8N_API_URL=http://localhost:5678`, `N8N_API_KEY` (lấy trong *n8n → Settings → n8n API*).
+   - **Ollama:** `OLLAMA_BASE_URL=http://ollama:11434`, `OLLAMA_MODEL=qwen3:14b`.
+   - **Facebook & Google Sheets:** `GOOGLE_SPREADSHEET_ID`, `FB_PAGE_ID`.
+   - **Zalo Bots:** `ZALO_BOT_TOKEN`, `ZALO_CHAT_ID` (bot duyệt bài), `ZALO_LUNCH_BOT_TOKEN`, `ZALO_LUNCH_GROUP_ID` (bot nhóm ăn trưa).
+   - **Douyin & Video Worker:**
+     - `VIDEO_WORKER_URL=http://video-worker:8000`
+     - `DOUYIN_API_URL=http://douyin-api:8000`
+     - `DOUYIN_API_KEY` (tạo trong UI `http://localhost:8080`)
+     - `DTK_SECRET_KEY`: **Bắt buộc dài tối thiểu 32 ký tự** (ví dụ 64 ký tự ngẫu nhiên). **Không thay đổi key này sau khi đã nạp cookie Douyin**, nếu đổi sẽ không giải mã được cookie cũ trong `douyin-postgres`.
+     - `WHISPER_MODEL=small`
+   - **TikTok Official API:** `GDRIVE_PREVIEW_FOLDER_ID`, `TIKTOK_PRIVACY_LEVEL` (`SELF_ONLY` hoặc `PUBLIC_TO_EVERYONE`), `TIKTOK_PUBLISH_MODE` (`DIRECT` hoặc `INBOX`), `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_REDIRECT_URI`.
 
----
-
-## 4. Hướng dẫn khởi động hệ thống (All-in-One Docker)
-
-File [docker-compose.yml](file:///Users/nguynbao/workspace/11sport-automation/docker-compose.yml) đã đóng gói sẵn cả **n8n**, **Ollama** và **ollama-init** (tự động tải model `qwen2.5:7b` khi chạy lần đầu trên máy mới).
-
-### Chạy trên máy mới chỉ với 1 lệnh:
-1. Copy thư mục dự án sang máy mới, tạo `.env` từ `.env.example` và điền `GOOGLE_SPREADSHEET_ID`, `ZALO_BOT_TOKEN`, `ZALO_CHAT_ID`, `FB_PAGE_ID`.
-2. Khởi chạy toàn bộ stack:
-   ```bash
+3. Khởi động toàn bộ dịch vụ:
+   ```powershell
    docker compose up -d
    ```
-   *(Lần đầu `ollama-init` sẽ tự tải `qwen2.5:7b` vào volume `ollama_data`.)*
-3. Truy cập **http://localhost:5678**, tạo tài khoản admin n8n và nhập 2 Credentials (`Google Sheets account`, `Facebook Graph account`).
-4. Nạp toàn bộ 5 workflow (`WF0`–`WF4`) từ thư mục backup vào n8n bằng 1 lệnh:
-   ```bash
-   docker exec n8n n8n import:workflow --separate --input=/backup/workflows
+4. Vào **http://localhost:5678** tạo/kiểm tra Credentials (`Google Sheets account`, `Facebook Graph account`, Google Drive OAuth2) và vào **http://localhost:8080** nạp cookie Douyin cho `douyin-api`.
+
+---
+
+## 6. Vận hành hằng ngày qua Zalo
+
+### Duyệt bài Facebook (`ZALO_CHAT_ID`)
+- `list` / `ds` / `danh sách` / `xem` — xem danh sách bài `Pending`.
+- `ok` / `oke` / `duyệt` / `được` / `chốt` / `đăng` *(kèm số thứ tự nếu cần, vd `oke 2`)* — chuyển sang `Approved`.
+- `bỏ` / `loại` / `không` / `ko` / `hủy` / `skip` *(vd `bỏ 2`)* — chuyển sang `Rejected`.
+
+### Duyệt & xử lý video TikTok (`ZALO_CHAT_ID`)
+- `tt list` — xem danh sách video `TikTok_Queue` đang `Pending`.
+- `tt duyệt` / `tt duyệt 2` — duyệt đăng lên cả 2 kênh TikTok VN & EN.
+- `tt bỏ` / `tt bỏ 2` — loại video.
+- **Dán trực tiếp link Douyin (`https://v.douyin.com/...`)** vào chat — bot gửi thẳng qua webhook `TT1` để tải, lồng tiếng và trả link Google Drive preview ngay.
+
+### Bot nhóm ăn trưa (`ZALO_LUNCH_GROUP_ID`)
+- Tự động nhắn lúc `08:30`, `11:15`, `17:30`, `21:00`.
+- Hỏi đáp trực tiếp trong nhóm bằng cách tag bot (`@Bot trợ lí của 11Sport ...`).
+
+---
+
+## 7. Quy trình chỉnh sửa & Deploy Workflow
+
+Khi cần chỉnh sửa logic workflow:
+1. Chỉnh sửa các file nguồn `workflows/wf*.json` (hoặc chỉnh trên UI rồi export backup bằng `scripts/backup-workflows.sh`).
+2. Chạy script gộp lại thành 3 file `merged-*.json`:
+   ```powershell
+   python scripts/merge-workflows.py
    ```
-   *(Hoặc dùng `python3 scripts/deploy-workflows.py` nếu đã tạo `N8N_API_KEY` trong `.env`.)*
-
-*(Ghi chú: nếu chạy trên macOS muốn dùng Ollama cài trực tiếp ngoài Docker để tận dụng thêm RAM, chỉ cần đặt `OLLAMA_BASE_URL=http://host.docker.internal:11434` trong `.env` và chạy `OLLAMA_HOST=0.0.0.0:11434 ollama serve`.)*
-
----
-
-## 5. Vận hành hằng ngày
-
-### Duyệt bài qua Zalo (`Bot trợ lí anh Bảo`)
-Khi `WF1` tổng hợp xong bài `Pending`, Bot sẽ gửi thẻ bài viết (kèm nội dung song ngữ, dữ kiện `key_facts`, link ảnh và link gốc). Bạn nhắn trực tiếp vào khung chat với Bot:
-
-- **Xem danh sách `Pending`:** `list`, `ds`, `danh sách`, `xem`
-- **Duyệt bài (`Approved`):** `ok`, `oke`, `duyệt`, `được`, `chốt`, `đăng`, `yes` *(có thể kèm số thứ tự, ví dụ `oke 2`)*
-- **Loại bài (`Rejected`):** `bỏ`, `loại`, `không`, `ko`, `hủy`, `skip`, `next` *(có thể kèm số thứ tự, ví dụ `bỏ 2`)*
-
-Sau khi duyệt, tối đa **15 phút** sau `WF2` sẽ tự động đăng bài có điểm cao nhất lên Facebook và nhắn lại link bài viết về Zalo.
-
-### Quản lý nguồn tin (`Sources_Config`)
-- Bật/tắt nguồn bằng cột `active` (`Y` / `N`).
-- Chỉ bật `allow_image = Y` đối với các nguồn đã kiểm tra quyền sử dụng ảnh trong cột `license_note`.
+3. Đẩy 3 workflow gộp lên n8n (mặc định ở trạng thái **inactive** để kiểm tra/validate trước):
+   ```powershell
+   python scripts/deploy-merged-workflows.py
+   ```
+   Hoặc cập nhật và kích hoạt 3 workflow gộp (đồng thời tắt 10 workflow đơn lẻ cũ):
+   ```powershell
+   python scripts/deploy-merged-workflows.py --activate-merged
+   ```
 
 ---
 
-## 6. Xử lý sự cố thường gặp
+## 8. Xử lý sự cố thường gặp
 
 | Tình huống | Nguyên nhân | Cách khắc phục |
 | :--- | :--- | :--- |
-| **`WF1` báo `The connection was aborted` ở node Ollama** | `ollama serve` chưa chạy hoặc chưa đặt `OLLAMA_HOST=0.0.0.0:11434`. | Chạy lại `OLLAMA_HOST=0.0.0.0:11434 /Applications/Ollama.app/Contents/Resources/ollama serve`. |
-| **`WF2` báo `Session has expired`** | Token lưu trong `Facebook Graph account` là User/Page token ngắn hạn (1 giờ). | Vào Meta Developer → *Trình gỡ lỗi mã truy cập* → bấm **Extend Access Token** → chạy `GET me/accounts` lấy `"access_token"` của Page (`Expires: Never`) → cập nhật vào n8n. |
-| **Zalo Bot không phản hồi lệnh `duyệt`** | `WF4` chưa bật (`Active`) hoặc sai `ZALO_CHAT_ID` trong `.env`. | Kiểm tra `WF4` đang bật, và kiểm tra `ZALO_CHAT_ID` rồi chạy lại `docker compose up -d`. |
-| **Bài bị kẹt ở trạng thái `Posting`** | n8n bị tắt/sập đúng lúc đang đăng bài. | Mở Fanpage kiểm tra xem bài đã lên chưa rồi cập nhật thủ công cột `status` trên Sheet (`Posted` hoặc `Approved`), **không** tự ý chạy lại khi chưa kiểm tra Page. |
-
----
-
-## 7. Hướng dẫn chạy & quản lý Ollama (Docker)
-
-Trong dự án này, **Ollama** được đóng gói sẵn trong `docker-compose.yml` với `restart: unless-stopped`, nên sẽ tự động chạy ngay khi Docker Desktop khởi động.
-
-### Kiểm tra trạng thái & danh sách Model
-- **Xem trạng thái container `ollama` và `n8n`:**
-  ```powershell
-  docker compose ps
-  ```
-- **Xem các model AI đã tải trong Ollama:**
-  ```powershell
-  docker exec ollama ollama list
-  ```
-- **Xem model đang được nạp trên RAM/VRAM:**
-  ```powershell
-  docker exec ollama ollama ps
-  ```
-
-### Bật / Khởi động lại & xem Log
-- **Khởi động toàn bộ stack (nếu đang tắt):**
-  ```powershell
-  docker compose up -d
-  ```
-- **Khởi động lại riêng Ollama:**
-  ```powershell
-  docker restart ollama
-  ```
-- **Xem log hoạt động trực tiếp của Ollama:**
-  ```powershell
-  docker logs -f --tail 50 ollama
-  ```
-
-### Chat thử & quản lý Model
-- **Chat trực tiếp với model (`qwen3:14b`) trên Terminal** *(gõ `/bye` để thoát)*:
-  ```powershell
-  docker exec -it ollama ollama run qwen3:14b
-  ```
-- **Tải thêm model mới:**
-  ```powershell
-  docker exec ollama ollama pull <tên_model>
-  ```
-- **Xóa model không dùng để giải phóng dung lượng:**
-  ```powershell
-  docker exec ollama ollama rm <tên_model>
-  ```
-
-### Địa chỉ kết nối (Base URL)
-- **Từ bên trong n8n (cùng mạng Docker):** `http://ollama:11434` (hoặc `http://host.docker.internal:11434`)
-- **Từ máy host Windows:** `http://localhost:11434`
-
----
-
-## 8. Tự động hóa Douyin → TikTok (Song ngữ Việt & Anh tách 2 kênh)
-
-Hệ thống bổ sung bộ xử lý video local (`video-worker` + `douyin-api`) và 3 workflow mới (`WF_TT1`, `WF_TT2`, `WF_TT3`) kết nối chung với `WF0` và `WF4` (Zalo Bot).
-
-### Kiến trúc & Dịch vụ mới
-- **`douyin-api` (`http://localhost:8080`)**: Parser tải video Douyin sạch watermark và tìm kiếm theo từ khóa/kênh.
-- **`video-worker` (`http://localhost:8000`)**: Dùng GPU **RTX 3050** (`faster-whisper`) nhận diện thoại tiếng Trung kèm timestamp → gọi **Ollama (`qwen3:14b`)** chấm điểm & dịch Việt/Anh khớp thời lượng → **Edge-TTS** lồng tiếng + **FFmpeg** mix nền sân đấu (auto-ducking) + burn phụ đề `.ass` → xuất 2 file `_vi.mp4` và `_en.mp4` trong `media_tmp/output/`.
-- **Preview qua Google Drive**: `WF_TT1` upload tạm 2 video thành phẩm lên Google Drive và gửi link xem trước về Zalo.
-- **Duyệt qua Zalo Bot (`WF4` dùng chung)**:
-  - `tt list` — xem các video TikTok đang `Pending`
-  - `tt duyệt` hoặc `tt duyệt 2` — duyệt đăng cả 2 kênh VN & EN
-  - `tt bỏ` hoặc `tt bỏ 2` — loại video
-  - **Gửi thẳng link Douyin (`https://v.douyin.com/...`)** — ưu tiên tải, lồng tiếng và gửi preview về Zalo ngay lập tức.
-
-### Thiết lập lần đầu cho TikTok
-1. Tạo thêm 2 tab trong Google Sheet hiện tại từ [Douyin_Sources.csv](file:///c:/11Sport-automation/templates/Douyin_Sources.csv) và [TikTok_Queue.csv](file:///c:/11Sport-automation/templates/TikTok_Queue.csv).
-2. Trong **n8n UI**, tạo Credential:
-   - **Google Drive OAuth2** → gắn vào các node Google Drive trong `WF_TT1` và `WF_TT3`.
-   - **TikTok VN OAuth2** & **TikTok EN OAuth2** (`OAuth2 API`, scope `video.publish` hoặc `video.upload`) → gắn vào `WF_TT2`.
-3. Chạy `python scripts/deploy-tiktok-workflows.py` để đẩy/cập nhật `WF_TT1`, `WF_TT2`, `WF_TT3` và `WF4`.
-4. Kiểm tra `TIKTOK_PUBLISH_MODE` (`DIRECT` hoặc `INBOX`) và `TIKTOK_PRIVACY_LEVEL` (`SELF_ONLY` khi chưa Audit, `PUBLIC_TO_EVERYONE` sau khi TikTok duyệt App) trong `.env`.
+| **`douyin-api` crash-loop (`Restarting`) & `video-worker` báo `502 Temporary failure in name resolution`** | `DTK_SECRET_KEY` trong `.env` bị trống hoặc ngắn hơn 32 ký tự khiến `douyin-api` không khởi động được. | Đặt `DTK_SECRET_KEY` ≥ 32 ký tự trong `.env` rồi chạy `docker compose up -d douyin-api`. |
+| **`douyin-api` báo `500` (`cryptography.exceptions.InvalidTag`)** | `DTK_SECRET_KEY` trong `.env` không khớp với key đã mã hóa cookie trong bảng `identities` của `douyin-postgres`. | Khôi phục đúng `DTK_SECRET_KEY` cũ; nếu mất key cũ thì xóa các dòng `identities` cũ trong Postgres và nạp lại cookie tại `http://localhost:8080`. |
+| **`douyin-api` báo `503 IDENTITY_POOL_EXHAUSTED`** | Chưa có cookie Douyin `active` nào trong `douyin-api`. | Truy cập `http://localhost:8080` và nạp cookie Douyin mới. |
+| **`FB1 · Read Seen_Articles` lỗi `Cannot convert undefined or null to object`** | Node Data Table thiếu `operation: "get"` nên rơi về mặc định `insert`. | Đảm bảo `FB1 · Read Seen_Articles` có `operation: "get"`, `returnAll: true` và `FB1 · Save to Seen_Articles` có `operation: "upsert"`. |
+| **`FB2` báo `Session has expired`** | Token Facebook Graph API hết hạn. | Tạo lại Page Access Token dài hạn (`Expires: Never`) trên Meta Developer và cập nhật Credential `Facebook Graph account` trong n8n. |
+| **Bài bị kẹt ở trạng thái `Posting`** | n8n bị dừng đúng lúc đang đăng bài lên Facebook. | Kiểm tra trực tiếp trên Fanpage xem bài đã lên chưa rồi sửa tay cột `status` trên `Content_Queue` (`Posted` hoặc `Approved`). |
