@@ -76,7 +76,7 @@ async def health() -> dict[str, Any]:
     douyin_api_ok = False
     if DOUYIN_API_URL:
         try:
-            async with httpx.AsyncClient(timeout=3.0) as client:
+            async with httpx.AsyncClient(timeout=8.0) as client:
                 r = await client.get(f"{DOUYIN_API_URL}/openapi.json")
                 douyin_api_ok = r.status_code < 500
         except Exception:

@@ -30,6 +30,37 @@ OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3:14b")
 app = FastAPI(title="11Sport image worker")
 _pipe = None
 _lock = threading.Lock()
+_idle_timer: threading.Timer | None = None
+IDLE_UNLOAD_SEC = int(os.environ.get("IMAGE_IDLE_UNLOAD_SEC", "60"))
+
+
+def unload_pipe():
+    """Giải phóng SDXL pipeline khỏi RAM & VRAM khi không dùng."""
+    global _pipe
+    if _pipe is not None:
+        del _pipe
+        _pipe = None
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
+def _unload_idle():
+    if _lock.acquire(blocking=False):
+        try:
+            unload_pipe()
+        finally:
+            _lock.release()
+
+
+def _schedule_idle_unload():
+    global _idle_timer
+    if _idle_timer is not None:
+        _idle_timer.cancel()
+    if IDLE_UNLOAD_SEC > 0:
+        _idle_timer = threading.Timer(IDLE_UNLOAD_SEC, _unload_idle)
+        _idle_timer.daemon = True
+        _idle_timer.start()
 
 STYLE_SUFFIX = ", professional sports photography, sharp focus, vibrant colors, natural light, high detail"
 NEGATIVE = "text, letters, watermark, logo, signature, deformed hands, extra fingers, blurry, low quality"
@@ -87,6 +118,13 @@ def health():
     }
 
 
+@app.post("/unload")
+def unload():
+    with _lock:
+        unload_pipe()
+    return {"ok": True, "model_loaded": _pipe is not None}
+
+
 @app.post("/generate")
 def generate(req: GenReq):
     if not torch.cuda.is_available():
@@ -94,6 +132,8 @@ def generate(req: GenReq):
     w = max(512, min(req.width, 1024)) // 8 * 8
     h = max(512, min(req.height, 1024)) // 8 * 8
     with _lock:
+        if _idle_timer is not None:
+            _idle_timer.cancel()
         if req.unload_ollama:
             unload_ollama()
         pipe = load_pipe()
@@ -108,6 +148,7 @@ def generate(req: GenReq):
         finally:
             gc.collect()
             torch.cuda.empty_cache()
+            _schedule_idle_unload()
     buf = io.BytesIO()
     image.save(buf, format="PNG")
     return Response(content=buf.getvalue(), media_type="image/png")
